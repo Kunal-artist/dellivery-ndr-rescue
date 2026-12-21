@@ -100,12 +100,14 @@ function Information({ data: c }: { data: Detail }) {
 
 export function Case({
   data: c,
+  focusReply,
   inbox,
   act,
   back,
   busy,
 }: {
   data: Detail;
+  focusReply: boolean;
   inbox: Inbox;
   act: (op: string, text?: string) => Promise<void>;
   back: () => void;
@@ -168,6 +170,7 @@ export function Case({
         ) : inbox.demo && available ? (
           <Composer
             key="demo"
+            autoFocus={focusReply}
             send={(v) => act('simulate', v)}
             hint="Reply as customer…"
             busy={busy}

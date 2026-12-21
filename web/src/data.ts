@@ -45,6 +45,7 @@ export const reasons: Record<string, string> = {
   CUSTOMER_REFUSED: 'Order refused',
 };
 export const langs: Record<string, string> = {
+  auto: 'Auto-detect',
   en: 'English',
   hinglish: 'Hinglish',
   hi: 'Hindi',

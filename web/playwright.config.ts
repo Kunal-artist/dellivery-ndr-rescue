@@ -18,6 +18,7 @@ export default defineConfig({
     env: {
       RESCUE_HOME: '.local/e2e-' + Date.now(),
       TMS_API_KEY: '',
+      GEMINI_API_KEY: '',
       ENABLE_EVAL: 'false',
       OPS_TOKEN: '',
     },

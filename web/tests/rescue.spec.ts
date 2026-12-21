@@ -17,9 +17,33 @@ test('operator and mobile customer share one conversation', async ({ page, conte
   await page.getByRole('button', { name: 'Apply filters' }).click();
   await expect(page.locator('.row')).toHaveCount(3);
   await page.getByRole('button', { name: 'New case' }).click();
-  await page.getByRole('combobox', { name: 'Failure reason' }).selectOption('COD_NOT_READY');
-  await page.getByText('Start conversation').click();
+  const modal = page.getByRole('dialog', { name: 'New case' });
+  await expect(modal.getByRole('combobox')).toHaveCount(0);
+  await modal.getByRole('button', { name: 'Cash unavailable' }).click();
   await expect(page.locator('dd').filter({ hasText: 'Cash unavailable' })).toBeVisible();
+  await expect(page.getByPlaceholder('Reply as customer…')).toBeFocused();
+  await expect(page.locator('.info')).toContainText('Auto-detect');
+  await page.keyboard.type('UPI link bhej do');
+  const composer = page.getByPlaceholder('Reply as customer…');
+  // Keep the first reply in flight while the customer starts another message.
+  let resume!: () => void;
+  const pending = new Promise<void>((resolve) => (resume = resolve));
+  await page.route(
+    '**/simulate',
+    async (route) => {
+      await pending;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  await page.keyboard.press('Enter');
+  await expect(composer).toHaveValue('');
+  await composer.fill('एक मिनट');
+  resume();
+  await expect(page.locator('.thread')).toContainText('link bhej dein');
+  await expect(composer).toHaveValue('एक मिनट');
+  await composer.clear();
+  await expect(page.locator('.info')).toContainText('Hinglish');
   const [customer] = await Promise.all([
     context.waitForEvent('page'),
     page.getByRole('link', { name: 'Open customer chat' }).click(),
@@ -60,5 +84,13 @@ test('operator and mobile customer share one conversation', async ({ page, conte
   await page.locator('.row').first().click();
   await page.getByRole('button', { name: 'Shipment details' }).click();
   await expect(page.getByRole('heading', { name: 'Timeline' })).toBeVisible();
+  await page.getByRole('button', { name: 'Back to inbox' }).click();
+  await page.getByRole('button', { name: 'New case' }).click();
+  await expect(modal.getByRole('button', { name: 'Order refused' })).toBeInViewport();
+  await modal.getByRole('button', { name: 'Customer unreachable' }).click();
+  await expect(page.getByPlaceholder('Reply as customer…')).toBeFocused();
+  await page.getByPlaceholder('Reply as customer…').fill('வணக்கம்');
+  await page.getByRole('button', { name: 'Send message' }).click();
+  await expect(page.locator('.thread .bubble').last()).toContainText('காலை');
   expect(errors).toEqual([]);
 });

@@ -10,6 +10,12 @@ import {
   Search,
   X,
   ChevronRight,
+  PhoneMissed,
+  MapPin,
+  Banknote,
+  CalendarClock,
+  PackageX,
+  type LucideIcon,
 } from 'lucide-react';
 import { Customer } from './Chat';
 import { Case } from './Case';
@@ -30,6 +36,13 @@ import './styles.css';
 
 const tabs = ['Inbox', 'Activity', 'Analytics'];
 const icons = [Mail, Zap, ChartNoAxesColumn];
+const issueIcons: Record<string, LucideIcon> = {
+  CUSTOMER_NOT_REACHABLE: PhoneMissed,
+  ADDRESS_ISSUE: MapPin,
+  COD_NOT_READY: Banknote,
+  FUTURE_DELIVERY_REQUESTED: CalendarClock,
+  CUSTOMER_REFUSED: PackageX,
+};
 const blank = { brand: '', issue: '', lang: '', status: '' };
 
 function App() {
@@ -45,6 +58,7 @@ function App() {
     [popup, setPopup] = useState(''),
     [section, setSection] = useState(0);
   const [mobile, setMobile] = useState(false);
+  const [newCaseId, setNewCaseId] = useState('');
   const seq = useRef(0);
   const dialog = useRef<HTMLDialogElement>(null);
   function report(e: unknown) {
@@ -107,7 +121,8 @@ function App() {
       active = false;
     };
   }, [id, section, busy, inbox, login]);
-  function select(cid: string) {
+  function select(cid: string, created = false) {
+    setNewCaseId(created ? cid : '');
     setSelected(cid);
     setMobile(true);
     setSection(0);
@@ -126,15 +141,15 @@ function App() {
       setBusy(false);
     }
   }
-  async function create(data: FormData) {
+  async function create(reason: string) {
     setBusy(true);
     try {
-      const next = await api<{ id: string }>('ops', Object.fromEntries(data));
+      const next = await api<{ id: string }>('ops', { reason });
       setFilters(blank);
       setQuery('');
       setTab(0);
       await refresh();
-      select(next.id);
+      select(next.id, true);
       dialog.current?.close();
     } catch (e) {
       report(e);
@@ -291,6 +306,7 @@ function App() {
             {id && detail?.id === id ? (
               <Case
                 key={id}
+                focusReply={id === newCaseId}
                 data={detail}
                 inbox={inbox}
                 act={act}
@@ -330,9 +346,9 @@ function App() {
           <Analytics rows={rows} />
         )}
       </main>
-      <dialog ref={dialog} onClose={() => setPopup('')}>
+      <dialog ref={dialog} aria-labelledby="dialog-title" onClose={() => setPopup('')}>
         <header>
-          <h2>{popup}</h2>
+          <h2 id="dialog-title">{popup}</h2>
           <button aria-label="Close" onClick={() => dialog.current?.close()}>
             <X />
           </button>
@@ -374,37 +390,24 @@ function App() {
           </form>
         ) : (
           popup && (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                create(new FormData(e.currentTarget));
-              }}
-            >
-              <p>Start a simulated delivery conversation.</p>
-              <label>
-                Failure reason
-                <select name="reason">
-                  {Object.entries(reasons).map(([id, name]) => (
-                    <option key={id} value={id}>
+            <>
+              <p>
+                Choose an issue to start a simulated chat. The agent detects the language from the
+                customer’s reply.
+              </p>
+              <div className="issues">
+                {Object.entries(reasons).map(([id, name]) => {
+                  const Icon = issueIcons[id] ?? Package;
+                  return (
+                    <button key={id} disabled={busy} onClick={() => create(id)}>
+                      <Icon size={18} aria-hidden="true" />
                       {name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Language
-                <select name="lang">
-                  {Object.entries(langs).map(([id, name]) => (
-                    <option key={id} value={id}>
-                      {name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button disabled={busy} className="dark">
-                Start conversation
-              </button>
-            </form>
+                      <ChevronRight size={16} aria-hidden="true" />
+                    </button>
+                  );
+                })}
+              </div>
+            </>
           )
         )}
       </dialog>

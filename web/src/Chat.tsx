@@ -39,11 +39,13 @@ export function Transcript({
 }
 
 export function Composer({
+  autoFocus = false,
   send,
   hint,
   templates,
   busy,
 }: {
+  autoFocus?: boolean;
   send: (s: string) => Promise<void>;
   hint: string;
   templates?: Record<string, string>;
@@ -56,8 +58,8 @@ export function Composer({
       onSubmit={async (e) => {
         e.preventDefault();
         if (text.trim() && !busy) {
-          await send(text.trim());
           setText('');
+          await send(text.trim());
         }
       }}
     >
@@ -77,6 +79,7 @@ export function Composer({
         </select>
       ) : (
         <input
+          autoFocus={autoFocus}
           aria-label={hint}
           placeholder={hint}
           required

@@ -28,7 +28,7 @@ Gemini receives selected delivery words and limited state for uncertain messages
 
 ### Try a delivery
 
-1. Select **New case**, choose **Cash unavailable**, then start a conversation. Click the external-link icon beside **Take over** for the customer's view. The link grants access to one chat for 24 hours. Keep it private.
+1. Select **New case** and choose **Cash unavailable**. The chat opens immediately. Type in English, Hinglish, Hindi or Tamil and the agent follows the customer's language. The simulated greeting starts in English. Click the external-link icon beside **Take over** for the customer's view. The link grants access to one chat for 24 hours. Keep it private.
 2. Enter “UPI link bhej do” and check that the desk shows a proposal. Confirm with “Haan”. Look for the verified prepaid action in the timeline. The simulator never charges a customer or sends an actual payment link.
 3. Start an address case. Try “Flat 12, Garden Road, near Library, pin 999999” followed by “560001”. Confirm the corrected details. The simulator uses test PINs. Geographic serviceability requires the live TMS.
 4. Take over another chat, pick a localized approved reply and hand it back. Only the human can reply during takeover. Handback discards pending proposals. Send STOP to observe suppression.

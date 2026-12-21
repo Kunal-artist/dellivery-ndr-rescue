@@ -697,6 +697,27 @@ dialog select {
 dialog p {
   color: var(--muted);
   margin-top: 8px;
+  line-height: 1.5;
+}
+.issues {
+  display: grid;
+  gap: 9px;
+  margin-top: 20px;
+}
+.issues button {
+  justify-content: flex-start;
+  border-color: #c5c9d1;
+  padding: 13px;
+  gap: 12px;
+  white-space: normal;
+  text-align: left;
+}
+.issues button:hover {
+  border-color: #7783a6;
+}
+.issues svg:last-child {
+  margin-left: auto;
+  color: var(--muted);
 }
 .report {
   padding: 26px;
