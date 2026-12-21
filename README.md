@@ -59,6 +59,7 @@ The [evaluation report](docs/evaluation.md) covers local regression and simulate
 
 ## Project docs
 
+- [Submission plan](docs/submission-plan.md) prioritizes the remaining desk, chat, measurement and deployment work.
 - [Discovery note](docs/discovery.md) covers users, workflow, scope and four-week success measures.
 - [Pilot evidence](docs/pilot-research.md) profiles all 2,000 NDRs and 300 labeled conversations and identifies gaps to test.
 - [System design](docs/pilot-design.md) defines the evaluator contract, operator experience, failure handling and cost model.
