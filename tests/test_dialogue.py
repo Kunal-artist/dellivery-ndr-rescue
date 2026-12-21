@@ -171,3 +171,11 @@ def test_negated_slot_needs_clarification():
     state = ask("tomorrow morning")[0]
     state, _, action, _ = ask("not tomorrow please", state)
     assert action is None and "proposal" not in state
+
+
+def test_confirmation_cannot_change_pending_action():
+    proposal = ask("please return this")[0]
+    assert ask("yes, return this", proposal)[2] == "rto"
+    assert ask("yes?", proposal)[2] is None
+    assert ask("yes, send the link", proposal)[2] is None
+    assert ask("yes, return it", ask("tomorrow evening")[0])[2] is None

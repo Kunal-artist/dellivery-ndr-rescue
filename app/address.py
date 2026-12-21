@@ -3,9 +3,9 @@ import re
 
 PIN = r"(?<!\d)\d{5,}(?!\d)"
 MARK = r"(?:near(?:by)?|beside|opposite|opp\.?|next to|landmark|पास में|लैंडमार्क|அருகே)"
-PREFIX = (r"^(?:actually\s+|sorry[, ]+)?(?:it is |(?:my |full |new |correct |updated )*"
+PREFIX = (r"^(?:actually\s+|sorry[, ]+)?(?:it is |(?:the |my |full |new |naya |sahi |correct |updated )*"
           r"address(?: is| hai)?[ :\-]+|(?:please )?(?:deliver|send) (?:it )?to |"
-          r"(?:घर का |मेरा |सही )*पता(?: है)?[: ]+|(?:என் |புதிய )?முகவரி[: ]+)")
+          r"(?:घर का |मेरा |सही )*पता(?: है)?[: ]+|(?:என் |புதிய |சரியான )*முகவரி[: ]+)")
 LABEL = r"(?:\bpin\s*(?:code)?\b|postal code|zip|पिनकोड|पिन|பின்கோடு|அஞ்சல் குறியீடு)"
 
 

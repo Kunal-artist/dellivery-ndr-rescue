@@ -16,9 +16,15 @@ YES = (
     r"हाँ|हां|जी|ठीक है|सही है|कर दो|पुष्टि करता हूँ|पुष्टि करती हूँ|हाँ कर दीजिये|"
     r"ஆம்|ஆமாம்|சரி|சரிதான்|உறுதி|உறுதி செய்கிறேன்|👍)"
     r"(?: (?:correct|please|thanks|thank you|confirm|confirmed|go ahead|do it|book it|"
-    r"proceed|that'?s right|sahi hai|theek hai|thik hai|kar do|kardo|ji|haan|"
-    r"हाँ|हां|सही है|ठीक है|जी|कर दो|कर दीजिए|சரி|உறுதி|செய்யுங்கள்|நன்றி|👍))*"
+    r"proceed|that'?s right|sahi hai|theek hai|thik hai|kar do|kardo|ji|haan|bilkul|"
+    r"हाँ|हां|सही है|ठीक है|जी|कर दो|कर दीजिए|சரி|சரிதான்|உறுதி|செய்யுங்கள்|நன்றி|👍))*"
 )
+# A repeated instruction can confirm only the corresponding pending action.
+CONFIRM_ACTION = {
+    "rto": r"return (?:it|this)|send it back|cancel (?:it|this)|wapas bhej do|वापस भेज(?:ें| दो| दीजिए)|திருப்பி அனுப்பவும்",
+    "prepaid": r"send (?:the |a )?link|link bhej do|लिंक भेजें|அனுப்புங்கள்",
+    "reattempt": r"reschedule it|book the slot|schedule it|डिलीवरी कर दें",
+}
 NO = r"no|nope|no thanks|not now|wait|nahi|nhi|nahi ji|नहीं|नही|ना|இல்லை"
 STOP = (
     r"^(?:please |pls |plz |kindly |ok |just )?stop(?: now| please| pls| it| bhejna band karo| sending| forever)?$|"
@@ -46,7 +52,7 @@ ESCALATE = (
 CONCESSION = (
     r"refund|discount|cash\s?back|compensat|coupon|free (?:delivery|shipping|gift)|waive|"
     r"money back|reduce (?:the )?price|% ?off|paisa wapas|paise wapas|chhoot|muft|"
-    r"छूट|पैसे वापस|रिफ़?ंड|मुफ़?्त|தள்ளுபடி|இலவச|பணத்தைத்? திரு|ரீஃபண்ட்"
+    r"छूट|डिस्काउंट|पैसे वापस|रिफ़?ंड|मुफ़?्त|தள்ளுபடி|இலவச|பணத்தைத்? திரு|ரீஃபண்ட்"
 )
 OFFTOPIC = r"cricket|match|score|recommend|weather|joke|politic|batao.*phone|phone batao|मैच|மாட்ச்|மேட்ச்|வானிலை"
 RETURN = (
@@ -58,7 +64,7 @@ RETURN = (
 )
 PREPAID = (
     r"\b(?:upi|gpay|paytm|phonepe|pre[\s-]?paid|pay(?:ment)? (?:by |with |via )?(?:online|link|card|gpay)|"
-    r"online (?:pay\w*|kar\w*|bhej\w*)|send (?:a |me a |me )?link|pay now|"
+    r"online (?:pay\w*|kar\w*|bhej\w*)|send (?:me )?(?:the |a )?link|pay now|"
     r"no cash|cash nahi|don'?t have cash)\b|ऑनलाइन|यूपीआई|प्रीपेड|भुगतान|नकद नहीं|"
     r"ஆன்லை|இணைப்பு|யுபிஐ|பணம் இல்லை"
 )
@@ -166,7 +172,12 @@ def turn(ndr: dict, state: dict, text: str, now: datetime,
 
     # Only a complete, affirmative utterance may confirm. Corrections must
     # create a fresh proposal and invalidate the previous approval target.
-    affirmative = bool(re.fullmatch(YES, norm))
+    if proposal and re.fullmatch(YES, norm) and "?" in raw:
+        return propose(proposal["action"], proposal["payload"])
+    affirmative = bool(re.fullmatch(YES, norm)) and "?" not in raw
+    if proposal and proposal["action"] in CONFIRM_ACTION and "?" not in raw:
+        rest = CONFIRM_ACTION[proposal["action"]]
+        affirmative |= bool(re.fullmatch(rf"{YES} (?:{rest})", norm))
     if proposal and affirmative:
         action, fields = proposal["action"], proposal["payload"]
         if action == "reattempt" and not slots.available(fields, now):
