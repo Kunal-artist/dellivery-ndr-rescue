@@ -145,6 +145,9 @@ class Workflow:
             return [reply] if reply else []
 
     def _dispatch(self, c, op):
+        # A process that died after dispatch cannot know whether that request landed.
+        previous_unknown = op["status"] == "uncertain" or op["attempts"] > 0
+
         def attempting(_):
             op["attempts"] += 1
             event(c, self.clock(), "TMS write", f"Attempt {op['attempts']} · {op['action']}")
@@ -156,8 +159,9 @@ class Workflow:
             receipt = self.tms.apply(c["key"], c["ndr"]["awb"], action, op["payload"],
                                      op["id"], on_attempt=attempting)
         except TmsError as exc:
-            retry = exc.retryable and op["attempts"] < 12
-            op.update(status="uncertain" if exc.ambiguous or retry else "rejected",
+            op["cycles"] = op.get("cycles", 0) + 1
+            retry = exc.retryable and op["attempts"] < 12 and op["cycles"] < 3
+            op.update(status="uncertain" if previous_unknown or exc.ambiguous or retry else "rejected",
                       retry_at=self.clock()+60 if retry else None)
             event(c, self.clock(), "TMS verification needed" if op["status"]=="uncertain"
                   else "TMS rejected change", str(exc.status))
@@ -190,7 +194,7 @@ class Workflow:
                 raise Blocked()
             c["status"] = "human" if take else "active"
             c["state"] = {"lang": c["state"]["lang"]}
-            c["replied"] = True
+            c["cancel_silence"] = True
             event(c, self.clock(), "Operator took over" if take else "Returned to agent")
             self.store.save(c)
 
@@ -216,7 +220,7 @@ class Workflow:
                         except TmsError:
                             pass  # _dispatch already saved the next retry or terminal failure
                     continue
-                if c["status"] != "active" or c["replied"] or self._blocked(c):
+                if c["status"] != "active" or c["replied"] or c.get("cancel_silence") or self._blocked(c):
                     continue
                 task = due(c["opened"], now, c["reminded"])
                 if task == "remind":

@@ -94,3 +94,45 @@ def test_transient_outage_on_stop(desk):
     w.tick()
     assert len(remote.effects)==1
     assert w.store.read(cid)["status"] == "stopped"
+
+
+def test_uncertainty_survives_a_later_rejection(desk):
+    w, remote, cid = desk
+    w.receive(cid, "tomorrow evening")
+    original = w.tms.apply
+    def lost(*args, **kwargs):
+        original(*args, **kwargs)
+        raise TmsError("response lost",retryable=True,ambiguous=True)
+    w.tms.apply = lost
+    with pytest.raises(TmsError):
+        w.receive(cid, "Yes")
+    def expired(*args, **kwargs):
+        raise TmsError("auth expired",401)
+    w.tms.apply = expired
+    w.clock = lambda: MONDAY+120
+    w.tick()
+    assert w.store.read(cid)["status"] == "uncertain"
+    with pytest.raises(Blocked):
+        w.ownership(cid, True)
+    assert len(remote.effects)==1
+
+
+def test_operator_is_not_a_customer_reply(desk):
+    w, _, cid = desk
+    w.ownership(cid, True)
+    assert not w.store.read(cid)["replied"]
+    w.ownership(cid,False)
+    w.clock=lambda: MONDAY+7200
+    w.tick()
+    assert len(w.store.read(cid)["messages"]) == 1
+
+
+def test_poll_restart_deduplicates_opening(desk):
+    w,remote,cid = desk
+    for n in range(65):
+        event=dict(NDR,awb=f"DLX{n}",ndr_id=f"ND{n}")
+        remote.events[event["awb"]]=event
+    w.poll("key")
+    w.poll("key")
+    assert len(w.store.inbox(w.tenant("key")))==66
+    assert len(w.store.read(cid)["messages"])==1
