@@ -190,11 +190,14 @@ def turn(
     if re.search(OFFTOPIC, norm):
         return clarify()
     if re.fullmatch(
-        r"(?:please |switch to |reply in |in )?(?:english|hindi|hinglish|tamil|தமிழ்|हिंदी|हिन्दी)",
+        r"(?:please |switch to |reply in |in )?(?:english|hindi|hinglish|tamil|தமிழ்|हिंदी|हिन्दी)"
+        r"|hi|hey|hello|namaste|namaskar|नमस्ते|नमस्कार|vanakkam|வணக்கம்",
         norm,
     ):
         if proposal:
             return propose(proposal["action"], proposal["payload"])
+        if state.get("wanted"):
+            return question(state["wanted"], draft, flow)
         return {**state, **current}, opening(ndr, lang), None, None
 
     # Only a complete, affirmative utterance may confirm. Corrections must

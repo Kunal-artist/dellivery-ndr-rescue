@@ -77,3 +77,36 @@ def test_default_disabled(tmp_path, monkeypatch):
     with TestClient(create_app()) as client:
         assert client.post("/api/eval/conversations", json={}).status_code == 404
         assert client.get("/healthz").is_success
+
+
+def test_issue_only_case_follows_customer_language(api):
+    client, _ = api
+    ops = {"Authorization": "Bearer operator-only"}
+    new = client.post("/api/ops", headers=ops, json={"reason": "COD_NOT_READY"})
+    assert new.status_code == 200
+    path = "/api/ops/" + new.json()["id"]
+    case = client.get(path, headers=ops).json()
+    assert case["lang"] == "auto" and "Cash" in case["messages"][0]["text"]
+    chat = {"Authorization": "Bearer " + case["token"]}
+    for text, lang, phrase in [
+        ("UPI link bhej do", "hinglish", "bhej dein"),
+        ("हिंदी", "hi", "भुगतान"),
+        ("தமிழ்", "ta", "இணைப்பை"),
+        ("English", "en", "payment link"),
+    ]:
+        reply = client.post("/api/chat", headers=chat, json={"text": text}).json()
+        assert reply["lang"] == lang and phrase in reply["messages"][-1]["text"]
+        detail = client.get(path, headers=ops).json()
+        assert detail["lang"] == lang and detail["operations"] == []
+
+
+def test_auto_detect_during_operator_takeover(api):
+    client, _ = api
+    ops = {"Authorization": "Bearer operator-only"}
+    cid = client.post("/api/ops", headers=ops, json={"reason": "ADDRESS_ISSUE"}).json()["id"]
+    path = f"/api/ops/{cid}/"
+    client.post(path + "claim", headers=ops, json={"text": "ok"})
+    case = client.post(path + "simulate", headers=ops, json={"text": "வணக்கம்"}).json()
+    assert case["messages"][-1]["actor"] == "customer" and case["lang"] == "ta"
+    case = client.post(path + "reply", headers=ops, json={"text": "landmark"}).json()
+    assert "அருகிலுள்ள" in case["messages"][-1]["text"]

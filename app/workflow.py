@@ -7,6 +7,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from . import dialogue
+from .language import detect
 from .store import Store
 from .timers import due
 from .tms import Tms, TmsError
@@ -145,6 +146,8 @@ class Workflow:
             c["replied"] = True
             message(c, now, "customer", text)
             if not stop and c["status"] != "active":
+                if c["status"] in ("human", "needs_ops"):
+                    c["state"]["lang"] = detect(dialogue.clean(text).lower(), c["state"]["lang"])
                 self.store.save(c)
                 return []
 

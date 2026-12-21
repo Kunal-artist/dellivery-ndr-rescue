@@ -38,7 +38,7 @@ class Text(Body):
 
 class New(Body):
     reason: str
-    lang: str
+    lang: str | None = None
 
 
 def data_key(home):
@@ -232,7 +232,7 @@ def create_app(live=None):
         if (
             not simulator
             or body.reason not in demo.REASONS
-            or body.lang not in ["en", "hi", "ta", "hinglish"]
+            or body.lang not in [None, "en", "hi", "ta", "hinglish"]
         ):
             raise HTTPException(400, "Unsupported demo case.")
         ndr = demo.shipment(reason=body.reason, lang=body.lang)

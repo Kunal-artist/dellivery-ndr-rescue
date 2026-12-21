@@ -5,13 +5,15 @@ from .dialogue import suggest
 
 def summary(case):
     ndr = case["ndr"]
+    customer = ndr.get("customer") or {}
+    waiting_for_language = not case["replied"] and not customer.get("preferred_language")
     return dict(
         id=case["id"],
-        name=(ndr.get("customer") or {}).get("name") or "Customer",
+        name=customer.get("name") or "Customer",
         awb=ndr["awb"],
         brand=ndr.get("brand", "Dellivery"),
         issue=ndr["reason_code"],
-        lang=case["state"]["lang"],
+        lang="auto" if waiting_for_language else case["state"]["lang"],
         attempt=ndr.get("attempt_no", 1),
         amount=ndr.get("cod_amount", 0),
         status=case["status"],

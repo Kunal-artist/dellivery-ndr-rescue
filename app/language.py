@@ -32,17 +32,23 @@ def detect(text: str, previous: str) -> str:
     if re.search("[\u0900-\u097f]", text):
         return "hi"
     if re.search(
+        r"\b(vanakkam|naalai|naalaiku|nalaiku|inniku|kaalai|saayankalam|veetla|venum|vendam|varunga)\b",
+        text,
+    ):
+        return "ta"
+    if re.search(
         r"\b(kal|kl|aaj|parso+n?|haan?|hanji|h[an]+ji|ji|nahi+|nhi|hai|hoon|hun|"
         r"bhai|bhaiya|kardo|karo|karna|chahiye|chahie|bhej\w*|aana|aao|aaoge|"
         r"subah|shaam|sham|dopahar|ghar|kaise|kyun|kaun|kya|theek|sahi|batao|"
-        r"lunga|mujhe|mera|wapas|vaapas|galat|bekaar|pagal|abhi|mat|maine)\b",
+        r"lunga|mujhe|mera|wapas|vaapas|galat|bekaar|pagal|abhi|mat|maine|namaste|"
+        r"namaskar|bataiye|meri|kab|kahan|kitne|paise|paisa|kijiye|dijiye|dena)\b",
         text,
     ):
         return "hinglish"
     if re.search(
         r"\b(i|my|deliver|please|thanks|tomorrow|today|need|want|can|send|pay|"
         r"cancel|return|help|would|give|who|what|why|order|have|morning|evening|"
-        r"afternoon|you|your|could|how|day|wrong|change|the|to|was|are)\b",
+        r"afternoon|you|your|could|how|day|wrong|change|the|to|was|are|hello|hey|hi)\b",
         text,
     ):
         return "en"
