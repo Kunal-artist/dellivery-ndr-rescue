@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { CheckCheck, Package, Send, ShieldCheck } from 'lucide-react';
-import { api, closed, dateLabel, fmt, states, type Chat, type Msg } from './data';
+import { usePoll, useDelivery, DeliveryStatus, type Delivery } from './sync';
+import { closed, dateLabel, fmt, states, type Chat, type Msg } from './data';
 
 export function Transcript({
   messages,
@@ -40,29 +41,39 @@ export function Transcript({
 
 export function Composer({
   autoFocus = false,
-  send,
+  delivery,
+  action = '',
   hint,
   templates,
   busy,
 }: {
   autoFocus?: boolean;
-  send: (s: string) => Promise<void>;
+  delivery: Delivery;
+  action?: string;
   hint: string;
   templates?: Record<string, string>;
   busy: boolean;
 }) {
-  const [text, setText] = useState('');
+  const text = delivery.draft(action);
+  const setText = (value: string) => delivery.write(action, value);
+  const stop = text.trim().toUpperCase() === 'STOP' && !templates;
+  const disabled = busy || (!!delivery.pending && !stop);
   return (
     <form
       className="composer"
-      onSubmit={async (e) => {
+      onSubmit={(e) => {
         e.preventDefault();
-        if (text.trim() && !busy) {
+        if (text.trim() && !disabled) {
           setText('');
-          await send(text.trim());
+          delivery.send(text.trim(), action, templates?.[text]);
         }
       }}
     >
+      {templates?.[text] && (
+        <div className="preview">
+          <b>Customer will see</b> {templates[text]}
+        </div>
+      )}
       {templates ? (
         <select
           aria-label="Approved replies"
@@ -88,7 +99,7 @@ export function Composer({
           onChange={(e) => setText(e.target.value)}
         />
       )}
-      <button className="send" disabled={busy} aria-label="Send message">
+      <button className="send" disabled={disabled} aria-label="Send message">
         <Send size={20} />
       </button>
     </form>
@@ -96,41 +107,12 @@ export function Composer({
 }
 
 export function Customer() {
-  const [chat, setChat] = useState<Chat>(),
-    [error, setError] = useState(''),
-    [busy, setBusy] = useState(false);
   const token = location.hash.slice(1);
-  useEffect(() => {
-    let active = true;
-    async function refresh() {
-      try {
-        const c = await api<Chat>('chat', undefined, token);
-        if (active) {
-          setChat(c);
-          setError('');
-        }
-      } catch (e) {
-        if (active) setError((e as Error).message);
-      }
-    }
-    refresh();
-    const timer = setInterval(refresh, 3000);
-    return () => {
-      active = false;
-      clearInterval(timer);
-    };
-  }, [token]);
-  async function send(text: string) {
-    setBusy(true);
-    try {
-      setChat(await api<Chat>('chat', { text }, token));
-      setError('');
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
+  const poll = usePoll<Chat>('chat', token);
+  const chat = poll.data;
+  const delivery = useDelivery('chat', chat, poll.accept, poll.refresh, token);
+  const busy = !!delivery.pending;
+  const send = (text: string) => delivery.send(text);
   const done = chat && closed(chat.status);
   return (
     <div className="phone-bg">
@@ -144,10 +126,23 @@ export function Customer() {
             <small>{chat?.brand} · Delivery support</small>
           </div>
         </header>
-        {error && <div className="warning">{error}</div>}
+        {poll.error && (
+          <div className="warning" role="alert">
+            {poll.error.includes('expired') ? poll.error : 'Connection interrupted · retrying'}
+          </div>
+        )}
+        {!chat && !poll.error && <div className="foot">Loading conversation…</div>}
         {chat && (
           <>
             <Transcript messages={chat.messages} customer />
+            <DeliveryStatus delivery={delivery} />
+            {['pending', 'uncertain', 'stopping'].includes(chat.status) && (
+              <div className="warning" role="status">
+                {chat.status === 'stopping'
+                  ? 'Opt-out saved. Syncing with the courier.'
+                  : 'Checking with the courier. Please don’t resend your confirmation.'}
+              </div>
+            )}
             {!done && chat.status === 'active' && (
               <div className="choices">
                 {(chat.choices.length
@@ -163,19 +158,22 @@ export function Customer() {
             {done ? (
               <>
                 {chat.status === 'resolved' && (
-                  <Composer hint="Request a correction…" send={send} busy={busy} />
+                  <Composer hint="Request a correction…" delivery={delivery} busy={false} />
                 )}
                 <div className="foot">
                   {states[chat.status]}
                   {chat.status === 'resolved' && (
-                    <button disabled={busy} onClick={() => send('STOP')}>
+                    <button
+                      disabled={delivery.pending?.text === 'STOP'}
+                      onClick={() => send('STOP')}
+                    >
                       Stop future messages
                     </button>
                   )}
                 </div>
               </>
             ) : (
-              <Composer hint="Message" send={send} busy={busy} />
+              <Composer hint="Message" delivery={delivery} busy={false} />
             )}
           </>
         )}

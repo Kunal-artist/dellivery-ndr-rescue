@@ -168,4 +168,5 @@ def test_verified_slot_has_consent_and_receipt(api):
     case = next(c for c in cases if c["outcome"] == "reattempt")
     assert case["contact_delay"] is not None
     op = client.get("/api/ops/" + case["id"], headers=headers).json()["operations"][0]
-    assert op["confirmed_at"] and op["receipt"] and op["booking"]["date"] and op["booking"]["slot"]
+    assert op["confirmed_at"] and op["booking"]["date"] and op["booking"]["slot"]
+    assert isinstance(op["receipt"], str) and len(op["receipt"]) == 16

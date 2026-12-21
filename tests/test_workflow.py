@@ -56,14 +56,35 @@ def test_crash_after_remote_commit(desk):
         raise SystemExit()
 
     w.tms.apply = crash
+    version = w.store.read(cid)["version"]
     with pytest.raises(SystemExit):
-        w.receive(cid, "Yes")
+        w.receive(cid, "Yes", client_id="original-yes", expected_version=version)
     assert w.store.read(cid)["status"] == "pending"
     w.tms.apply = apply
     recovered = Workflow(Store(w.store.path, w.store.secret), w.tms, lambda: MONDAY + 1)
     recovered.tick()
+    assert not recovered.receive(cid, "Yes", client_id="original-yes", expected_version=version)
+    assert sum(
+        m.get("client_id") == "original-yes" for m in recovered.store.read(cid)["messages"]
+    ) == 1
     assert len(remote.effects) == 1
     assert recovered.store.read(cid)["status"] == "resolved"
+
+
+def test_pin_lookup_outage_does_not_create_consent(desk, monkeypatch):
+    workflow, remote, cid = desk
+
+    def unavailable(*args):
+        raise TmsError("PIN outage", retryable=True)
+
+    monkeypatch.setattr(workflow.tms, "serviceable", unavailable)
+    workflow.receive(cid, "Flat 42, Palm Road near City Hall, pincode 560001")
+    case = workflow.store.read(cid)
+    assert case["status"] == "needs_ops"
+    assert any(t["label"] == "PIN check unavailable" for t in case["timeline"])
+    assert not case["state"].get("proposal")
+    workflow.receive(cid, "yes")
+    assert not remote.effects
 
 
 def test_only_matching_duplicate_is_silent_after_booking(desk):

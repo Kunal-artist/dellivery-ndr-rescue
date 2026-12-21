@@ -13,6 +13,7 @@ import {
   Clock3,
 } from 'lucide-react';
 import { dateLabel, fmt, langs, reasons, states, outcomes, type Detail, type Inbox } from './data';
+import { DeliveryStatus, SyncStatus, type Delivery } from './sync';
 import { Transcript, Composer } from './Chat';
 
 function Information({ data: c }: { data: Detail }) {
@@ -58,14 +59,45 @@ function Information({ data: c }: { data: Detail }) {
           {outcomes[c.proposal.action]} {Object.values(c.proposal.payload).join(' · ')}
         </div>
       )}
-      {c.operations.map((op, i) => (
-        <div key={i} className="pending">
-          {outcomes[op.action]} · {op.status} · {op.attempts} TMS{' '}
-          {op.attempts === 1 ? 'call' : 'calls'}
-        </div>
-      ))}
       <hr />
       <h3>Timeline</h3>
+      {c.operations
+        .slice()
+        .reverse()
+        .map((op, i) => (
+          <div key={i} className={'operation ' + op.status}>
+            <b>
+              {outcomes[op.action]} ·{' '}
+              {{
+                verified: 'Verified',
+                pending: 'Applying',
+                rejected: 'Rejected',
+                uncertain: 'Uncertain',
+              }[op.status] || op.status}
+            </b>
+            {op.booking && (
+              <span>
+                {op.booking.date} · {op.booking.slot} IST
+              </span>
+            )}
+            {op.confirmed_at && (
+              <span>
+                {op.action === 'opt_out' ? 'Requested' : 'Customer confirmed'} ·{' '}
+                {dateLabel(op.confirmed_at)}, {fmt(op.confirmed_at)}
+              </span>
+            )}
+            <span>
+              {op.attempts} TMS {op.attempts === 1 ? 'call' : 'calls'}
+              {op.receipt && ' · Local ref ' + op.receipt}
+            </span>
+            {op.status === 'uncertain' && (
+              <span>Check dispatch history before any correction. Further writes are locked.</span>
+            )}
+            {op.status === 'rejected' && (
+              <span>Review the rejected instruction with dispatch.</span>
+            )}
+          </div>
+        ))}
       <ol>
         {c.timeline
           .slice()
@@ -100,6 +132,10 @@ function Information({ data: c }: { data: Detail }) {
 
 export function Case({
   data: c,
+  delivery,
+  outside,
+  error,
+  sync,
   focusReply,
   inbox,
   act,
@@ -107,6 +143,10 @@ export function Case({
   busy,
 }: {
   data: Detail;
+  delivery: Delivery;
+  outside: boolean;
+  error?: string;
+  sync: { at?: number; error?: string; slow?: boolean };
   focusReply: boolean;
   inbox: Inbox;
   act: (op: string, text?: string) => Promise<void>;
@@ -114,6 +154,8 @@ export function Case({
   busy: boolean;
 }) {
   const [info, setInfo] = useState(false);
+  const [resolution, setResolution] = useState('');
+  const review = c.resolved !== null && c.status === 'human';
   const manual = c.status === 'human',
     available = ['active', 'needs_ops', 'human'].includes(c.status);
   return (
@@ -147,23 +189,56 @@ export function Case({
           {available && (
             <button
               className="take"
-              disabled={busy}
-              onClick={() => act(manual ? 'release' : 'claim')}
+              disabled={busy || !!delivery.pending || (review && !resolution)}
+              onClick={() => act(manual ? 'release' : 'claim', review ? resolution : 'ok')}
             >
               <UserRound size={17} />
               {manual ? (c.resolved !== null ? 'Close follow-up' : 'Hand back') : 'Take over'}
             </button>
           )}
-          <button className="infobtn" aria-label="Shipment details" onClick={() => setInfo(!info)}>
+          <button
+            className="infobtn"
+            aria-expanded={info}
+            aria-label="Shipment details"
+            onClick={() => setInfo(!info)}
+          >
             <Info size={20} />
           </button>
         </header>
+        {outside && (
+          <div className="outside" role="status">
+            <span>{states[c.status]} · Outside this queue</span>
+            <button onClick={back}>Return to inbox</button>
+          </div>
+        )}
+        {(sync.error || sync.slow) && <SyncStatus state={sync} />}
+        {error && (
+          <div className="warning" role="alert">
+            {error}
+          </div>
+        )}
         <Transcript messages={c.messages} />
+        <DeliveryStatus delivery={delivery} />
+        {review && (
+          <label className="review">
+            Verify with dispatch before closing
+            <select
+              aria-label="Follow-up resolution"
+              value={resolution}
+              onChange={(e) => setResolution(e.target.value)}
+            >
+              <option value="">Choose verified outcome</option>
+              <option>Dispatch confirmed correction</option>
+              <option>Customer kept original instruction</option>
+            </select>
+          </label>
+        )}
         {manual ? (
           <Composer
             key="ops"
-            send={(v) => act('reply', v)}
-            templates={inbox.templates}
+            delivery={delivery}
+            action="reply"
+            templates={c.templates}
             hint=""
             busy={busy}
           />
@@ -171,7 +246,8 @@ export function Case({
           <Composer
             key="demo"
             autoFocus={focusReply}
-            send={(v) => act('simulate', v)}
+            delivery={delivery}
+            action="simulate"
             hint="Reply as customer…"
             busy={busy}
           />

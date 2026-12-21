@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 
 test('operator and mobile customer share one conversation', async ({ page, context }) => {
+  test.setTimeout(100000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => {
@@ -76,6 +77,9 @@ test('operator and mobile customer share one conversation', async ({ page, conte
     timeout: 8000,
   });
   await page.getByRole('button', { name: 'Take over' }).click();
+  await page
+    .getByLabel('Follow-up resolution')
+    .selectOption({ label: 'Customer kept original instruction' });
   await page.getByRole('button', { name: 'Close follow-up' }).click();
   await expect(customer.getByPlaceholder('Request a correction…')).toBeVisible({ timeout: 8000 });
   await expect(page.locator('.info')).toContainText('1 TMS call');
@@ -84,6 +88,7 @@ test('operator and mobile customer share one conversation', async ({ page, conte
   await expect(customer.getByPlaceholder('Message')).toHaveCount(0);
   await page.getByRole('button', { name: 'Analytics' }).click();
   await expect(page.getByRole('heading', { name: 'Confirmed outcomes' })).toBeVisible();
+  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/analytics.png' });
   await page.getByRole('button', { name: 'Activity' }).click();
   await page.locator('.activity').first().click();
   await expect(page.getByRole('heading', { name: 'Rescue inbox' })).toBeVisible();

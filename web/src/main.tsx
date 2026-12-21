@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo, useCallback, memo } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   Package,
@@ -17,6 +17,7 @@ import {
   PackageX,
   type LucideIcon,
 } from 'lucide-react';
+import { useDelivery, usePoll, SyncStatus } from './sync';
 import { Customer } from './Chat';
 import { Case } from './Case';
 import { Analytics, Stats } from './Stats';
@@ -28,6 +29,8 @@ import {
   states,
   dateLabel,
   fmt,
+  type Item,
+  currentShipments,
   type Detail,
   type Inbox,
 } from './data';
@@ -43,11 +46,75 @@ const issueIcons: Record<string, LucideIcon> = {
   FUTURE_DELIVERY_REQUESTED: CalendarClock,
   CUSTOMER_REFUSED: PackageX,
 };
+function priority(i: Item) {
+  return ['uncertain', 'stopping', 'needs_ops', 'human'].indexOf(i.status);
+}
+function urgent(i: Item) {
+  return (
+    i.status === 'uncertain' ||
+    i.status === 'stopping' ||
+    (needsOps(i) && Date.now() / 1000 - i.updated >= 1800)
+  );
+}
+function age(i: Item) {
+  if (['stopped', 'closed', 'resolved'].includes(i.status)) return fmt(i.updated);
+  const min = Math.max(0, Math.floor((Date.now() / 1000 - i.updated) / 60));
+  return (
+    (min < 60
+      ? min + 'm'
+      : min < 1440
+        ? Math.floor(min / 60) + 'h'
+        : Math.floor(min / 1440) + 'd') + ' waiting'
+  );
+}
 const blank = { brand: '', issue: '', lang: '', status: '' };
 
+// Typing in the composer must not rebuild a 2,000-row queue.
+const ShipmentList = memo(function ShipmentList({
+  list,
+  id,
+  select,
+}: {
+  list: Item[];
+  id: string;
+  select: (id: string) => void;
+}) {
+  return (
+    <div className="list">
+      {list.map((i) => (
+        <button
+          key={i.id}
+          className={'row ' + (i.id === id ? 'selected' : '')}
+          onClick={() => select(i.id)}
+        >
+          <span className={'initial tone' + (Number(i.awb.slice(-1)) % 6 || 0)}>
+            {i.name
+              .split(' ')
+              .map((a) => a[0])
+              .slice(0, 2)
+              .join('')}
+          </span>
+          <div>
+            <div>
+              <i className={i.status} title={states[i.status]} />
+              <b>{i.name}</b>
+              <small className={urgent(i) ? 'urgent' : ''}>{age(i)}</small>
+            </div>
+            <div className="row-meta">
+              <span>{states[i.status]}</span> <small>…{i.awb.slice(-6)}</small>
+            </div>
+            <span>
+              {i.brand} · {reasons[i.issue] || i.issue}
+            </span>
+          </div>
+        </button>
+      ))}
+      {!list.length && <p className="foot">No matching shipments</p>}
+    </div>
+  );
+});
+
 function App() {
-  const [inbox, setInbox] = useState<Inbox>(),
-    [detail, setDetail] = useState<Detail>();
   const [selected, setSelected] = useState(''),
     [query, setQuery] = useState(''),
     [tab, setTab] = useState(0);
@@ -59,8 +126,17 @@ function App() {
     [section, setSection] = useState(0);
   const [mobile, setMobile] = useState(false);
   const [newCaseId, setNewCaseId] = useState('');
-  const seq = useRef(0);
+  const [account, setAccount] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
+  const feed = usePoll<Inbox>(login ? '' : 'ops');
+  const inbox = feed.data;
+  const [initial, setInitial] = useState(true);
+  useEffect(() => {
+    if (initial && inbox) {
+      setSelected(inbox.cases[0]?.id ?? '');
+      setInitial(false);
+    }
+  }, [inbox, initial]);
   function report(e: unknown) {
     const msg = (e as Error).message;
     if (msg === 'login') {
@@ -68,77 +144,72 @@ function App() {
       setError(sessionStorage.getItem('ops') ? 'Check your operator token.' : '');
     } else setError(msg);
   }
-  async function refresh() {
-    const n = ++seq.current;
-    try {
-      const data = await api<Inbox>('ops');
-      if (n === seq.current) {
-        setInbox(data);
-        setLogin(false);
-        setError('');
-      }
-    } catch (e) {
-      report(e);
-    }
-  }
-  useEffect(() => {
-    if (login) return;
-    refresh();
-    const t = setInterval(refresh, 3000);
-    return () => clearInterval(t);
-  }, [login]);
   useEffect(() => {
     if (popup) dialog.current?.showModal();
   }, [popup]);
-  const rows = (inbox?.cases || []).filter((i) =>
-    Object.entries(filters).every(
-      ([key, value]) => !value || i[key as keyof typeof filters] === value,
-    ),
-  );
-  const searched = rows.filter((i) =>
-    (i.awb + ' ' + i.name + ' ' + i.brand).toLowerCase().includes(query.toLowerCase().trim()),
-  );
-  const groups = [
-    searched,
-    searched.filter(needsOps),
-    searched.filter((i) => i.status === 'active'),
-  ];
+  const { history, rows, cohort, currentIds } = useMemo(() => {
+    const matches = (i: Item) =>
+      Object.entries(filters).every(
+        ([key, value]) => !value || i[key as keyof typeof filters] === value,
+      );
+    const history = inbox?.cases ?? [];
+    const rows = history.filter(matches);
+    const latest = currentShipments(history);
+    const currentIds = new Set(latest.map((i) => i.id));
+    const cohort = latest.filter(matches);
+    return { history, rows, cohort, currentIds };
+  }, [inbox, filters]);
+  const groups = useMemo(() => {
+    const needle = query.toLowerCase().trim();
+    const searched = rows.filter((i) =>
+      (i.awb + ' ' + i.name + ' ' + i.brand).toLowerCase().includes(needle),
+    );
+    return [
+      searched,
+      searched.filter(needsOps).sort((a, b) => priority(a) - priority(b) || a.updated - b.updated),
+      searched.filter((i) => i.status === 'active'),
+    ];
+  }, [rows, query]);
   const list = groups[tab];
-  const current = list.find((i) => i.id === selected) ?? list[0];
-  const id = current?.id;
+  const id = selected;
+  const resource = !login && !section && id ? 'ops/' + id : '';
+  const detailPoll = usePoll<Detail>(resource);
+  const detail = detailPoll.data;
+  const [actions, setActions] = useState<Record<string, string>>({});
+  const wake = () => {
+    feed.refresh();
+    detailPoll.refresh();
+  };
+  const delivery = useDelivery(resource, detail, detailPoll.accept, wake);
+  const actionBusy = actions[id] === 'pending';
   useEffect(() => {
-    if (id && id !== selected) setSelected(id);
-  }, [id, selected]);
-  useEffect(() => {
-    if (!id || section !== 0 || busy || login) return;
-    let active = true;
-    api<Detail>('ops/' + id)
-      .then((c) => {
-        if (active) setDetail(c);
-      })
-      .catch(report);
-    return () => {
-      active = false;
-    };
-  }, [id, section, busy, inbox, login]);
-  function select(cid: string, created = false) {
+    if (feed.error === 'login' || detailPoll.error === 'login') report(Error('login'));
+  }, [feed.error, detailPoll.error]);
+  function back() {
+    setSelected('');
+    setMobile(false);
+    setNewCaseId('');
+  }
+  const select = useCallback((cid: string, created = false) => {
     setNewCaseId(created ? cid : '');
     setSelected(cid);
     setMobile(true);
     setSection(0);
-  }
+  }, []);
   async function act(action: string, text = 'ok') {
-    setBusy(true);
+    const update = (value: string) => setActions((old) => ({ ...old, [id]: value }));
+    update('pending');
     try {
-      const next = await api<Detail>('ops/' + id + '/' + action, { text });
-      setDetail(next);
-      setSelected(next.id);
-      if ((tab === 2 && next.status !== 'active') || (tab === 1 && !needsOps(next))) setTab(0);
-      await refresh();
+      const next = await api<Detail>(resource + '/' + action, {
+        text,
+        expected_version: detail?.version,
+      });
+      detailPoll.accept(next);
+      update('');
     } catch (e) {
-      report(e);
+      update((e as Error).message);
     } finally {
-      setBusy(false);
+      wake();
     }
   }
   async function create(reason: string) {
@@ -148,7 +219,7 @@ function App() {
       setFilters(blank);
       setQuery('');
       setTab(0);
-      await refresh();
+      feed.refresh();
       select(next.id, true);
       dialog.current?.close();
     } catch (e) {
@@ -166,6 +237,7 @@ function App() {
           onSubmit={(e) => {
             e.preventDefault();
             sessionStorage.setItem('ops', String(new FormData(e.currentTarget).get('token')));
+            setError('');
             setLogin(false);
           }}
         >
@@ -180,7 +252,16 @@ function App() {
         </form>
       </div>
     );
-  if (!inbox) return <div className="login">{error || 'Loading rescue inbox…'}</div>;
+  if (!inbox)
+    return (
+      <div className="login" role="status">
+        {feed.error
+          ? 'Connection interrupted · retrying'
+          : feed.slow
+            ? 'Connecting to the rescue desk…'
+            : 'Loading rescue inbox…'}
+      </div>
+    );
   const count = Object.values(filters).filter(Boolean).length;
   const brands = Array.from(new Set(inbox.cases.map((c) => c.brand))).sort();
   const options = {
@@ -208,7 +289,8 @@ function App() {
               className={section === i ? 'on' : ''}
               onClick={() => {
                 setSection(i);
-                setMobile(false);
+                back();
+                setAccount(false);
               }}
             >
               <Icon size={20} />
@@ -221,16 +303,35 @@ function App() {
           {inbox.demo ? 'Simulator' : 'TMS live'}
         </div>
         {sessionStorage.getItem('ops') ? (
-          <button
-            className="avatar"
-            title="Sign out"
-            onClick={() => {
-              sessionStorage.removeItem('ops');
-              location.reload();
+          <div
+            className="account"
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') setAccount(false);
+            }}
+            onBlur={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget)) setAccount(false);
             }}
           >
-            OP
-          </button>
+            <button
+              className="avatar"
+              aria-label="Account"
+              aria-expanded={account}
+              onClick={() => setAccount(!account)}
+            >
+              OP
+            </button>
+            {account && (
+              <button
+                className="signout"
+                onClick={() => {
+                  sessionStorage.removeItem('ops');
+                  location.reload();
+                }}
+              >
+                Sign out
+              </button>
+            )}
+          </div>
         ) : (
           <div className="avatar">OP</div>
         )}
@@ -238,6 +339,7 @@ function App() {
       <main className={mobile && section === 0 ? 'mobile-open' : ''}>
         <div className="heading">
           <h1>{section ? tabs[section] : 'Rescue inbox'}</h1>
+          <SyncStatus state={feed} />
           <button onClick={() => setPopup('Filters')}>
             <Funnel size={17} />
             Filters{count ? ' (' + count + ')' : ''}
@@ -249,12 +351,16 @@ function App() {
             </button>
           )}
         </div>
-        {(error || inbox.warnings.length > 0) && (
+        {(error || feed.error || inbox.warnings.length > 0) && (
           <div role="alert" className="warning">
-            {error || 'Connection interrupted · retrying ' + inbox.warnings.join(', ')}
+            {error ||
+              (feed.error
+                ? 'Showing the last saved inbox.'
+                : 'Connection interrupted · retrying ' + inbox.warnings.join(', '))}
+            {error && <button onClick={() => setError('')}>Dismiss</button>}
           </div>
         )}
-        <Stats rows={rows} />
+        <Stats rows={cohort} />
         {section === 0 ? (
           <div className="workspace surface">
             <section className="queue">
@@ -274,34 +380,7 @@ function App() {
                   </button>
                 ))}
               </div>
-              <div className="list">
-                {list.map((i) => (
-                  <button
-                    key={i.id}
-                    className={'row ' + (i.id === id ? 'selected' : '')}
-                    onClick={() => select(i.id)}
-                  >
-                    <span className={'initial tone' + (Number(i.awb.slice(-1)) % 6 || 0)}>
-                      {i.name
-                        .split(' ')
-                        .map((a) => a[0])
-                        .slice(0, 2)
-                        .join('')}
-                    </span>
-                    <div>
-                      <div>
-                        <i className={i.status} title={states[i.status]} />
-                        <b>{i.name}</b>
-                        <small>{fmt(i.updated)}</small>
-                      </div>
-                      <span>
-                        {i.brand} · {reasons[i.issue] || i.issue}
-                      </span>
-                    </div>
-                  </button>
-                ))}
-                {!list.length && <p className="foot">No matching shipments</p>}
-              </div>
+              <ShipmentList list={list} id={id} select={select} />
             </section>
             {id && detail?.id === id ? (
               <Case
@@ -309,13 +388,24 @@ function App() {
                 focusReply={id === newCaseId}
                 data={detail}
                 inbox={inbox}
+                delivery={delivery}
+                outside={!list.some((i) => i.id === id)}
+                error={actionBusy ? '' : actions[id]}
+                sync={detailPoll}
                 act={act}
-                busy={busy}
-                back={() => setMobile(false)}
+                busy={actionBusy}
+                back={back}
               />
             ) : (
               <div className="empty">
-                {id ? 'Loading case…' : 'Select a shipment to view its conversation.'}
+                <div role="status">
+                  {id
+                    ? detailPoll.error
+                      ? 'Shipment unavailable. Retrying…'
+                      : 'Loading case…'
+                    : 'Select a shipment to view its conversation.'}
+                  {id && <button onClick={back}>Back to inbox</button>}
+                </div>
               </div>
             )}
           </div>
@@ -335,7 +425,13 @@ function App() {
                 <small>
                   {dateLabel(i.updated)}, {fmt(i.updated)}
                 </small>
-                <b>{i.name}</b>
+                <b>
+                  {i.name}
+                  <small>
+                    …{i.awb.slice(-6)} · Attempt {i.attempt}
+                    {i.contacted && !currentIds.has(i.id) ? ' · Historical' : ''}
+                  </small>
+                </b>
                 <span>{i.last}</span>
                 <ChevronRight size={17} />
               </button>
@@ -343,7 +439,7 @@ function App() {
             {!rows.length && <p>No matching activity</p>}
           </section>
         ) : (
-          <Analytics rows={rows} />
+          <Analytics rows={cohort} history={history} demo={inbox.demo} />
         )}
       </main>
       <dialog ref={dialog} aria-labelledby="dialog-title" onClose={() => setPopup('')}>

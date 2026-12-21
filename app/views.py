@@ -77,7 +77,7 @@ def detail(case, token):
         item["confirmed_at"] = op.get(
             "confirmed_at", confirmations[i] if i < len(confirmations) else None
         )
-        item["receipt"] = op.get("receipt")
+        item["receipt"] = (op.get("receipt") or {}).get("receipt_id")
         if op["action"] == "reattempt":
             item["booking"] = {k: op["payload"][k] for k in ("date", "slot")}
         operations.append(item)

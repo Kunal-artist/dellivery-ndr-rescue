@@ -1,5 +1,6 @@
 import { CircleCheck, Clock3, Phone, Target } from 'lucide-react';
-import { metrics, outcomes, type Item } from './data';
+import { useState } from 'react';
+import { costs, langs, metrics, outcomes, type Item } from './data';
 
 function Spark({ values, color, id }: { values: number[]; color: string; id: number }) {
   const max = Math.max(1, ...values);
@@ -22,8 +23,8 @@ function Spark({ values, color, id }: { values: number[]; color: string; id: num
   );
 }
 export function Stats({ rows }: { rows: Item[] }) {
-  const { count, resolved, rate, median } = metrics(rows);
-  const sorted = [...rows].sort((a, b) => a.opened - b.opened);
+  const { count, resolved, rate, median, cases } = metrics(rows);
+  const sorted = [...cases].sort((a, b) => a.opened - b.opened);
   const trends = Array.from({ length: 8 }, (_, i) =>
     metrics(sorted.slice(0, Math.ceil((sorted.length * (i + 1)) / 8))),
   );
@@ -43,7 +44,7 @@ export function Stats({ rows }: { rows: Item[] }) {
       values: trends.map((t) => t.resolved),
     },
     {
-      name: 'Rescue rate',
+      name: 'Provisional rescue',
       icon: Target,
       value: rate === null ? '—' : rate.toFixed(1) + '%',
       color: '#9439ed',
@@ -73,43 +74,142 @@ export function Stats({ rows }: { rows: Item[] }) {
             {name}
           </div>
           <strong>{value}</strong>
-          {rows.length >= 2 && <Spark values={values} color={color} id={i} />}
+          {cases.length >= 2 && <Spark values={values} color={color} id={i} />}
         </div>
       ))}
     </section>
   );
 }
 
-export function Analytics({ rows }: { rows: Item[] }) {
-  const m = metrics(rows);
+function currency(v: number | null) {
+  return v === null
+    ? '—'
+    : '₹' + v.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+function pct(n: number, d: number) {
+  return d ? ((100 * n) / d).toFixed(1) + '%' : '—';
+}
+function Bar({ label, n, total }: { label: string; n: number; total: number }) {
   return (
-    <section className="surface report">
-      <h2>Confirmed outcomes</h2>
-      <p>
-        {m.replied} of {m.count} contacted shipments received a reply. {m.rescued} have a confirmed
-        recovery action.
-      </p>
-      {Object.entries(outcomes)
-        .slice(0, 4)
-        .map(([key, label]) => {
-          const n = rows.filter((i) => i.outcome === key).length;
-          return (
-            <div className="bar" key={key}>
-              <span>{label}</span>
-              <progress value={n} max={rows.length || 1} />
-              <b>{n}</b>
-            </div>
-          );
-        })}
-      <h3>How we count a rescue</h3>
-      <p>
-        Re-attempts, address changes and prepaid switches count after TMS verification. The rescue
-        rate uses distinct contacted shipments. Returns count as resolved. Final delivery and RTO
-        rates need courier scans.
-      </p>
-      <p>
-        Median resolution measures minutes from case opening to the verified change. Trends show
-        cumulative results by case opening time.
+    <div className="bar">
+      <span>{label}</span>
+      <progress aria-label={label} value={n} max={total || 1} />
+      <b>{n}</b>
+    </div>
+  );
+}
+
+export function Analytics({
+  rows,
+  history,
+  demo,
+}: {
+  rows: Item[];
+  history: Item[];
+  demo: boolean;
+}) {
+  const m = metrics(rows);
+  const [rates, setRates] = useState(() =>
+    demo ? ['0.30', '0.05', '0.20', '4.00'] : ['', '', '', ''],
+  );
+  const { units, parts, total, perRescue } = costs(history, rows, rates);
+  return (
+    <section className="analytics" aria-label="Shipment analytics">
+      <div className="signals surface">
+        <div>
+          <h3>Provisional rescues</h3>
+          <strong>
+            {m.rescued} / {m.count}
+          </strong>
+          <small>Verified recoveries out of contacted shipments</small>
+        </div>
+        <div>
+          <h3>Reply rate</h3>
+          <strong>{pct(m.replied, m.count)}</strong>
+          <small>
+            {m.replied} of {m.count} shipments received a reply
+          </small>
+        </div>
+        <div>
+          <h3>30 min outreach SLA</h3>
+          <strong>{pct(m.onTime, m.timed)}</strong>
+          <small>
+            {m.onTime} of {m.timed} contacted on time · {m.count - m.timed} without timing
+          </small>
+        </div>
+      </div>
+      <div className="breakdowns surface">
+        <section>
+          <h2>Confirmed outcomes</h2>
+          <p>
+            {m.resolved} resolved across {m.count} contacted shipments
+          </p>
+          {Object.entries(outcomes)
+            .filter(([key]) => key !== 'opt_out')
+            .map(([key, label]) => (
+              <Bar
+                key={key}
+                label={label}
+                n={m.verified.filter((i) => i.outcome === key).length}
+                total={m.count}
+              />
+            ))}
+        </section>
+        <section>
+          <h2>Language mix</h2>
+          <p>Current language per shipment</p>
+          {Object.entries(langs).map(([key, label]) => (
+            <Bar
+              key={key}
+              label={key === 'auto' ? 'Undetected' : label}
+              n={m.cases.filter((i) => i.lang === key).length}
+              total={m.count}
+            />
+          ))}
+        </section>
+      </div>
+      <div className="finance surface">
+        <h2>Cost per provisional rescue</h2>
+        <strong>{currency(perRescue)}</strong>
+        {perRescue !== null && perRescue > 10 && <span className="over">Over ₹10 target</span>}
+        <p>
+          {demo ? 'Illustrative simulator estimates.' : 'Enter estimated unit costs in ₹.'}{' '}
+          {total === null
+            ? 'Missing rates or usage.'
+            : !m.rescued
+              ? 'No verified recoveries.'
+              : currency(total) + ' across ' + m.rescued + ' rescues.'}
+        </p>
+        <div className="cost-line">
+          <span>Source</span>
+          <span>Units</span>
+          <span>₹ / unit</span>
+          <span>Spend</span>
+        </div>
+        {['Messages', 'AI calls', 'Hosting per case', 'Takeovers'].map((label, i) => (
+          <div className="cost-line" key={label}>
+            <label htmlFor={'rate' + i}>{label}</label>
+            <span>{units[i]}</span>
+            <input
+              aria-label={label + ' unit cost'}
+              type="number"
+              step="0.01"
+              min="0"
+              placeholder="—"
+              id={'rate' + i}
+              value={rates[i]}
+              onChange={(e) => setRates(rates.map((v, j) => (i === j ? e.target.value : v)))}
+            />
+            <b>{currency(parts[i])}</b>
+          </div>
+        ))}
+        <p>Includes earlier attempts on these AWBs. Rates reset when you leave Analytics.</p>
+      </div>
+      <p className="definitions">
+        Counts use the latest contacted case per AWB, then apply filters. Returns count as resolved.
+        Outreach runs from failed delivery to first message. Median resolution runs from case
+        opening to verification. Final delivery and RTO rates are unavailable until courier scans
+        arrive.
       </p>
     </section>
   );
