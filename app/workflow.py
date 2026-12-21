@@ -1,0 +1,231 @@
+"""One owner per contact. Never hold a SQLite transaction across a transport call."""
+import secrets
+import threading
+import time
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+from . import dialogue
+from .store import Store
+from .timers import due
+from .tms import Tms, TmsError
+
+IST = ZoneInfo("Asia/Kolkata")
+WRITES = {"reattempt", "prepaid", "rto", "address_update"}
+LABELS = {"reattempt": "Delivery rescheduled", "prepaid": "Prepaid requested",
+          "rto": "Return confirmed", "address_update": "Address updated", "opt_out": "Opted out"}
+HUMAN = {
+    "checking": ("I’m checking your delivery with the courier.", "Main courier se delivery check kar raha hoon.",
+                 "मैं कूरियर से डिलीवरी की जानकारी ले रहा हूँ।", "உங்கள் டெலிவரி குறித்து விசாரிக்கிறேன்."),
+    "clarify": ("Could you clarify what you’d like to change?", "Aap kya badalna chahte hain?",
+                "आप क्या बदलना चाहते हैं?", "எதை மாற்ற விரும்புகிறீர்கள்?"),
+    "slot": ("Which day and time work for delivery?", "Kis din aur kis time delivery chahiye?",
+             "डिलीवरी किस दिन और किस समय चाहिए?", "எந்த நாள், எந்த நேரம் வசதியாக இருக்கும்?"),
+    "landmark": ("Please share a nearby landmark.", "Paas ka landmark bataiye.",
+                 "कृपया पास का कोई लैंडमार्क बताएं।", "அருகிலுள்ள அடையாளத்தைச் சொல்லுங்கள்."),
+}
+
+
+class Blocked(Exception):
+    pass
+
+
+def event(case, at, label, detail=""):
+    case["updated"] = at
+    case["timeline"].append(dict(at=at, label=label, detail=detail))
+
+
+def message(case, at, actor, text):
+    if text:
+        case["messages"].append(dict(at=at, actor=actor, text=text))
+        event(case, at, {"agent":"Agent replied", "ops":"Operator replied",
+                         "customer":"Customer replied"}[actor])
+
+
+class Workflow:
+    def __init__(self, store: Store, tms: Tms, clock=time.time):
+        self.store, self.tms, self.clock = store, tms, clock
+        self.locks = [threading.RLock() for _ in range(257)]
+
+    def _lock(self, contact):
+        return self.locks[int(contact[:8], 16) % len(self.locks)]
+
+    def tenant(self, key):
+        return self.store.digest("tenant", key)
+
+    def start(self, key, ndr):
+        tenant = self.tenant(key)
+        customer = ndr.get("customer") or {}
+        contact = self.store.digest(tenant, customer.get("phone") or ndr["awb"])
+        with self._lock(contact):
+            existing = self.store.find(tenant, ndr["ndr_id"])
+            if existing:
+                return self.store.read(existing)
+            lang = dialogue.normalize_lang(customer.get("preferred_language"))
+            now = self.clock()
+            c = dict(id=secrets.token_urlsafe(24), version=0, key=key, tenant=tenant,
+                     contact=contact, ndr=ndr, ndr_id=ndr["ndr_id"], state={"lang":lang},
+                     status="active", opened=now, updated=now, reminded=False, replied=False,
+                     messages=[], timeline=[], ops=[], outcome=None, resolved=None)
+            event(c, now, "Failed delivery received", ndr["reason_code"].replace("_"," ").title())
+            if self.store.suppressed(tenant,contact):
+                c["status"] = "stopped"
+                event(c, now, "Contact suppressed")
+            else:
+                message(c, now, "agent", dialogue.opening(ndr, lang))
+                c["timeline"][-1]["label"] = "Conversation started"
+            self.store.save(c)
+            return c
+
+    def poll(self, key):
+        tenant = self.tenant(key)
+        for rows, cursor in self.tms.pages(key, self.store.checkpoint(tenant)):
+            for ndr in rows:
+                if not self.store.find(tenant, ndr["ndr_id"]):
+                    self.start(key, ndr)
+            # Crash before checkpoint is safe because start() deduplicates each row.
+            self.store.checkpoint(tenant, cursor)
+
+    def _blocked(self, c):
+        return self.store.suppressed(c["tenant"], c["contact"])
+
+    def receive(self, cid, text):
+        with self._lock(self.store.read(cid)["contact"]):
+            c = self.store.read(cid)
+            now = self.clock()
+            if self._blocked(c):
+                return []
+            stop = dialogue.is_stop(text)
+            if not stop and c["status"] in ("resolved","closed","stopped"):
+                return []
+            c["replied"] = True
+            message(c, now, "customer", text)
+            if not stop and c["status"] != "active":
+                self.store.save(c)
+                return []
+
+            def check(pin):
+                ok = self.tms.serviceable(c["key"], pin)
+                event(c, self.clock(), "PIN verified" if ok else "PIN not served")
+                return ok
+
+            try:
+                state, reply, action, payload = dialogue.turn(
+                    c["ndr"], c["state"], text, datetime.fromtimestamp(now, IST), check)
+            except TmsError:
+                state, action, payload = c["state"], "handoff", None
+                reply = dialogue.handoff(state["lang"])
+                event(c, self.clock(), "PIN check unavailable")
+            c["state"] = state
+            if stop and action != "opt_out":
+                raise Blocked()
+            if action in WRITES or action == "opt_out":
+                op = dict(id=secrets.token_hex(16), action=action, payload=payload or {},
+                          attempts=0, status="pending", retry_at=0)
+                c["ops"].append(op)
+                c["status"] = "stopping" if stop else "pending"
+                event(c, now, "Opt-out requested" if stop else "Customer confirmed", action)
+                if stop:
+                    message(c, now, "agent", reply)
+                # Critical commit: request identity, body and contact suppression are durable
+                # before the very first byte goes to the transport.
+                self.store.save(c, suppress=stop)
+                result = self._dispatch(c, op)
+                return [reply] if stop and reply else result
+            if action == "close_politely":
+                c["status"] = "closed"
+                event(c, now, "Chat closed")
+            elif action == "handoff":
+                c["status"] = "needs_ops"
+                event(c, now, "Handed to operations")
+            elif state.get("proposal"):
+                event(c, now, "Confirmation requested", state["proposal"]["action"])
+            message(c, self.clock(), "agent", reply)
+            self.store.save(c)
+            return [reply] if reply else []
+
+    def _dispatch(self, c, op):
+        def attempting(_):
+            op["attempts"] += 1
+            event(c, self.clock(), "TMS write", f"Attempt {op['attempts']} · {op['action']}")
+            self.store.save(c)
+
+        action = op["action"]
+        stopping = action == "opt_out"
+        try:
+            receipt = self.tms.apply(c["key"], c["ndr"]["awb"], action, op["payload"],
+                                     op["id"], on_attempt=attempting)
+        except TmsError as exc:
+            retry = exc.retryable and op["attempts"] < 12
+            op.update(status="uncertain" if exc.ambiguous or retry else "rejected",
+                      retry_at=self.clock()+60 if retry else None)
+            event(c, self.clock(), "TMS verification needed" if op["status"]=="uncertain"
+                  else "TMS rejected change", str(exc.status))
+            c["status"] = ("stopping" if retry else "stopped") if stopping else (
+                "uncertain" if op["status"]=="uncertain" else "needs_ops")
+            self.store.save(c)
+            if not stopping:
+                raise
+            return []
+        now = self.clock()
+        op.update(status="verified", receipt=receipt, retry_at=None)
+        event(c, now, LABELS[action], "TMS · " + receipt["receipt_id"][:8])
+        replies = []
+        if stopping:
+            c["status"] = "stopped"
+        else:
+            c.update(status="resolved", outcome=action, resolved=now)
+            if not self._blocked(c):
+                reply = dialogue.receipt(c["state"]["lang"],action)
+                message(c, now, "agent", reply)
+                replies.append(reply)
+        self.store.save(c)
+        return replies
+
+    def ownership(self, cid, take):
+        with self._lock(self.store.read(cid)["contact"]):
+            c = self.store.read(cid)
+            allowed = ("active","needs_ops") if take else ("human",)
+            if self._blocked(c) or c["status"] not in allowed:
+                raise Blocked()
+            c["status"] = "human" if take else "active"
+            c["state"] = {"lang": c["state"]["lang"]}
+            c["replied"] = True
+            event(c, self.clock(), "Operator took over" if take else "Returned to agent")
+            self.store.save(c)
+
+    def human(self, cid, template):
+        with self._lock(self.store.read(cid)["contact"]):
+            c = self.store.read(cid)
+            if c["status"] != "human" or self._blocked(c) or template not in HUMAN:
+                raise Blocked()
+            index = ("en","hinglish","hi","ta").index(c["state"]["lang"])
+            message(c, self.clock(), "ops", HUMAN[template][index])
+            self.store.save(c)
+
+    def tick(self):
+        now = self.clock()
+        for cid, _ in self.store.jobs(now):
+            with self._lock(self.store.read(cid)["contact"]):
+                c = self.store.read(cid)
+                if c["status"] in ("uncertain","pending","stopping"):
+                    op = c["ops"][-1]
+                    if op["retry_at"] is not None and op["retry_at"] <= now:
+                        try:
+                            self._dispatch(c, op)
+                        except TmsError:
+                            pass  # _dispatch already saved the next retry or terminal failure
+                    continue
+                if c["status"] != "active" or c["replied"] or self._blocked(c):
+                    continue
+                task = due(c["opened"], now, c["reminded"])
+                if task == "remind":
+                    c["reminded"] = True
+                    message(c, now, "agent", dialogue.reminder(c["state"]["lang"]))
+                    c["timeline"][-1]["label"] = "One reminder sent"
+                elif task == "handoff" and now >= c["updated"] + 3600:
+                    c["status"] = "needs_ops"
+                    event(c, now, "No reply · sent to desk")
+                else:
+                    continue
+                self.store.save(c)
