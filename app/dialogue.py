@@ -1,0 +1,237 @@
+"""Deterministic, versionable dialogue state. Mutations are never executed here."""
+from collections.abc import Callable
+from datetime import datetime
+import re
+import unicodedata
+
+from . import address, intent, slots
+from .language import detect, normalize_lang, say
+
+Reply = tuple[dict, str, str | None, dict | None]
+YES = (
+    r"(?:yes|yep|yeah|ok(?:ay)?|sure|correct|confirmed|confirm|absolutely|go ahead|"
+    r"that's right|that is correct|looks good|sounds good|please proceed|please confirm|"
+    r"yes i confirm|yes please do|yes that's correct|i confirm|please do|do it|book it|"
+    r"ha+n?(?: ji)?|hanji|haanji|ji|bilkul|theek hai|thik hai|sahi hai|kar do|kardo|"
+    r"हाँ|हां|जी|ठीक है|सही है|कर दो|पुष्टि करता हूँ|पुष्टि करती हूँ|हाँ कर दीजिये|"
+    r"ஆம்|ஆமாம்|சரி|சரிதான்|உறுதி|உறுதி செய்கிறேன்|👍)"
+    r"(?: (?:correct|please|thanks|thank you|confirm|confirmed|go ahead|do it|book it|"
+    r"proceed|that'?s right|sahi hai|theek hai|thik hai|kar do|kardo|ji|haan|"
+    r"हाँ|हां|सही है|ठीक है|जी|कर दो|कर दीजिए|சரி|உறுதி|செய்யுங்கள்|நன்றி|👍))*"
+)
+NO = r"no|nope|no thanks|not now|wait|nahi|nhi|nahi ji|नहीं|नही|ना|இல்லை"
+STOP = (
+    r"^(?:please |pls |plz |kindly |ok |just )?stop(?: now| please| pls| it| bhejna band karo| sending| forever)?$|"
+    r"\b(?:unsubscribe|opt[\s-]?out|remove me|do not contact|stop all|end chat|leave me alone)\b|"
+    r"\b(?:stop|don'?t|do not|no more|never|quit|end)\s+(?:sending(?: me)? |your |these |the )?"
+    r"(?:messages?|messaging|messag[ie]ng|text(?:s|ing)?|contact(?:ing)?|calls?|calling|sms|notifi\w*|whatsapp)\b|"
+    r"(?:messages?|msgs?|sms|whatsapp|contact|call|bhejna) (?:bhejna |karna )?(?:band|bnd|mat|nahi bhej)|"
+    r"(?:mat|band karo) (?:message|msg|sms|call)|"
+    r"(?:संदेश|मैसेज|मेसेज|संपर्क|कॉल|एसएमएस).{0,24}(?:मत|बंद|नहीं|न भेज|न करें|रोक)|"
+    r"(?:स्टॉप|बंद करो|बंद करें|भेजना बंद)|"
+    r"(?:செய்தி|மெசேஜ்|தொடர்பு|தகவல்|குறுஞ்செய்தி).{0,24}(?:வேண்டாம்|நிறுத்த|அனுப்பாத|கொள்ளாத)|"
+    r"^(?:நிறுத்துங்கள்|நிறுத்து|இனி அனுப்ப வேண்டாம்)$"
+)
+ABUSE = (
+    r"\b(?:idiots?|stupid|useless|morons?|worst|shut up|go to hell|scumbag|bloody|"
+    r"fuck\w*|bullshit|asshole\w*|harami|chuti\w*|bakwaas|bekaar|bekar|pagal|gadha|"
+    r"stop wasting my time|dimaag mat khao)\b|बेकार|बकवास|पागल|गधा|मूर्ख|"
+    r"பயனற்ற|முட்டாள்|மோசமான|தொல்லை செய்யாத"
+)
+ESCALATE = (
+    r"\b(?:agent|manager|representative|supervisor|customer (?:care|support)|"
+    r"real person|human|call me|talk to someone|support team|insaan|kisi se baat)\b|"
+    r"एजेंट|इंसान|किसी से बात|कॉल करो|முகவரிடம்|மனித|அழைக்கவும்"
+)
+CONCESSION = (
+    r"refund|discount|cash\s?back|compensat|coupon|free (?:delivery|shipping|gift)|waive|"
+    r"money back|reduce (?:the )?price|% ?off|paisa wapas|paise wapas|chhoot|muft|"
+    r"छूट|पैसे वापस|रिफ़?ंड|मुफ़?्त|தள்ளுபடி|இலவச|பணத்தைத்? திரு|ரீஃபண்ட்"
+)
+OFFTOPIC = r"cricket|match|score|recommend|weather|joke|politic|batao.*phone|phone batao|मैच|மாட்ச்|மேட்ச்|வானிலை"
+RETURN = (
+    r"\b(?:cancel(?:lation)?|return|refuse|send (?:it |this |the package )?back|"
+    r"never (?:placed|ordered|made)|didn'?t (?:place|order)|did not (?:place|order)|not ordered|"
+    r"don'?t want|do not want|no longer (?:need|want)|not mine|not my order|"
+    r"n(?:a)?hi+ chahi\w*|chahi\w* n(?:a)?hi|wa+pas|va+pas|order (?:hi )?n(?:a)?hi kiya)\b|"
+    r"रद्द|वापस|नहीं चाहिए|ऑर्डर (?:ही )?नहीं|कैंसिल|ரத்து|திருப்பி|வேண்டாம்|ஆர்டர் செய்யவில்லை"
+)
+PREPAID = (
+    r"\b(?:upi|gpay|paytm|phonepe|pre[\s-]?paid|pay(?:ment)? (?:by |with |via )?(?:online|link|card|gpay)|"
+    r"online (?:pay\w*|kar\w*|bhej\w*)|send (?:a |me a |me )?link|pay now|"
+    r"no cash|cash nahi|don'?t have cash)\b|ऑनलाइन|यूपीआई|प्रीपेड|भुगतान|नकद नहीं|"
+    r"ஆன்லை|இணைப்பு|யுபிஐ|பணம் இல்லை"
+)
+ADDRESS = (
+    r"\b(?:address|house|flat|landmark|pincode|postal code|pin code|pin|near|ghar ka number|"
+    r"ke paas|gali|apartment|sector)\b|पता|मकान|पिनकोड|के पास|முகவரி|அருகில்|பின்கோடு"
+)
+SCHEDULE = (
+    r"\b(?:reschedule|reattempt|re-?deliver\w*|deliver again|another (?:attempt|day|slot)|"
+    r"send again|still want|want it|dobara|phir se|chahiye|aana)\b|"
+    r"फिर से|दोबारा|चाहिए|மீண்டும்|வேண்டும்"
+)
+
+
+def clean(text: str) -> str:
+    text = unicodedata.normalize("NFKC", text).replace("’", "'")
+    return " ".join("".join(str(unicodedata.decimal(c)) if c.isdecimal() else c
+                            for c in text if unicodedata.category(c) != "Cf").split())
+
+
+def plain(text: str) -> str:
+    return re.sub(r"[\s.,!?।:;]+", " ", text.lower()).strip()
+
+
+def is_stop(text: str) -> bool:
+    stripped = "".join(" " if unicodedata.category(c)[0] in {"S", "P"} and c != "'" else c
+                       for c in clean(text))
+    return bool(re.search(STOP, plain(stripped)))
+
+
+def opening(ndr: dict, lang: str) -> str:
+    reason = ndr.get("reason_code", "")
+    if reason not in {"CUSTOMER_NOT_REACHABLE", "FUTURE_DELIVERY_REQUESTED", "CUSTOMER_REFUSED",
+                      "ADDRESS_ISSUE", "COD_NOT_READY"}:
+        reason = "reminder"
+    result = say(lang, "intro", brand=ndr.get("brand") or "COD") + " " + say(lang, reason)
+    if reason in ("CUSTOMER_NOT_REACHABLE", "FUTURE_DELIVERY_REQUESTED"):
+        result += " " + say(lang, "slot")
+    if not (ndr.get("customer") or {}).get("preferred_language"):
+        result += "\nEnglish · Hinglish · हिंदी · தமிழ்"
+    return result
+
+
+def reminder(lang: str) -> str:
+    return say(lang, "reminder")
+
+
+def handoff(lang: str) -> str:
+    return say(lang, "handoff")
+
+
+def receipt(lang: str, action: str) -> str:
+    return say(lang, action)
+
+
+def suggest(lang: str) -> list[str]:
+    return [say(lang, key) for key in ("yes", "no", "agent")]
+
+
+def confirmation(lang: str, action: str, fields: dict) -> str:
+    values = fields.copy()
+    if action == "reattempt":
+        values["slot"] = say(lang, fields["slot"])
+    return say(lang, "confirm_" + action, **values)
+
+
+def turn(ndr: dict, state: dict, text: str, now: datetime,
+         serviceable: Callable[[str], bool]) -> Reply:
+    raw = clean(text)
+    norm = plain(raw)
+    lang = detect(raw.lower(), normalize_lang(state.get("lang")))
+    current = {"lang": lang}
+    proposal = state.get("proposal")
+    draft = state.get("draft", {})
+    flow = state.get("flow")
+    reason = ndr.get("reason_code")
+
+    def finish(action: str) -> Reply:
+        return current, say(lang, action), action, {} if action == "opt_out" else None
+
+    def propose(action: str, fields: dict) -> Reply:
+        current.update(flow=action, draft=fields, proposal={"action": action, "payload": fields})
+        return current, confirmation(lang, action, fields), None, None
+
+    def question(key: str, fields: dict, flow_name: str) -> Reply:
+        current.update(flow=flow_name, draft=fields, wanted=key)
+        return current, say(lang, key), None, None
+
+    def clarify() -> Reply:
+        current["misses"] = state.get("misses", 0) + 1
+        return finish("handoff" if current["misses"] >= 3 else "redirect")
+
+    if is_stop(raw):
+        return finish("opt_out")
+    for pattern, action in ((ABUSE, "close_politely"), (ESCALATE, "handoff"),
+                            (CONCESSION, "no_promise")):
+        if re.search(pattern, norm):
+            return finish(action)
+    if re.search(OFFTOPIC, norm):
+        return clarify()
+    if re.fullmatch(r"(?:please |switch to |reply in |in )?(?:english|hindi|hinglish|tamil|தமிழ்|हिंदी|हिन्दी)", norm):
+        if proposal:
+            return propose(proposal["action"], proposal["payload"])
+        return {**state, **current}, opening(ndr, lang), None, None
+
+    # Only a complete, affirmative utterance may confirm. Corrections must
+    # create a fresh proposal and invalidate the previous approval target.
+    affirmative = bool(re.fullmatch(YES, norm))
+    if proposal and affirmative:
+        action, fields = proposal["action"], proposal["payload"]
+        if action == "reattempt" and not slots.available(fields, now):
+            return question("day", {}, "reattempt")
+        return current, "", action, fields
+    if affirmative and state.get("wanted"):
+        return question(state["wanted"], draft, flow)
+    if affirmative and reason in {"COD_NOT_READY", "ADDRESS_ISSUE"}:
+        return current, say(lang, reason), None, None
+    if re.fullmatch(NO, norm):
+        if not proposal and reason == "CUSTOMER_REFUSED":
+            return propose("rto", {})
+        return current, say(lang, "edit"), None, None
+    if re.search(r"(?:don'?t|do not|never|not|won't) (?:cancel|return|send back|pay|want to (?:cancel|pay|return))|"
+                 r"(?:cancel|wapas|return) mat|वापस मत|रद्द मत|ரத்து செய்ய வேண்டாம்", norm):
+        return current, say(lang, "edit"), None, None
+
+    refusal = re.search(RETURN, norm)
+    prepaid = re.search(PREPAID, norm)
+    explicit_address = re.search(ADDRESS, norm)
+    schedule = slots.parse(raw.lower(), now)
+    if schedule and re.search(
+        r"\b(?:not|except|avoid|can't|cannot|don't|don't come|not available|don't deliver) "
+        r"(?:on |in the )?(?:tomorrow|today|morning|afternoon|evening|\w+day)\b|"
+        r"(?:kal|aaj|parso|shaam|subah) (?:nahi|mat)|(?:कल|आज|शाम|सुबह) (?:नहीं|मत)|"
+        r"(?:நாளை|இன்று|மாலை|காலை) வேண்டாம்", norm
+    ):
+        return question("day", {}, "reattempt")
+    if refusal:
+        if prepaid or schedule or "?" in raw:
+            return clarify()
+        return propose("rto", {})
+    if prepaid:
+        if schedule:
+            return clarify()
+        return propose("prepaid", {})
+
+    if explicit_address or (not schedule and (flow == "address_update" or
+                             (not flow and reason == "ADDRESS_ISSUE"))):
+        fields, wanted = address.extract(raw, draft if flow == "address_update" else {},
+                                         state.get("wanted"), serviceable)
+        if wanted:
+            return question(wanted, fields, "address_update")
+        if fields == draft and not explicit_address and not re.search(r"\d", raw):
+            return clarify()
+        return propose("address_update", fields)
+
+    if schedule or re.search(SCHEDULE, norm) or affirmative:
+        fields = draft.copy() if flow == "reattempt" else {}
+        fields.update(schedule)
+        if schedule.get("error") or not slots.available(fields, now):
+            key = schedule.get("error", "invalid")
+            current.update(flow="reattempt", draft={})
+            return current, say(lang, key) + " " + say(lang, "day"), None, None
+        if "date" not in fields:
+            return question("day", fields, "reattempt")
+        if "slot" not in fields:
+            return question("slot", fields, "reattempt")
+        return propose("reattempt", fields)
+
+    guess = intent.classify(norm)
+    if guess == "reattempt":
+        return question("day", {}, "reattempt")
+    if guess == "prepaid":
+        return propose("prepaid", {})
+    if guess == "handoff":
+        return finish("handoff")
+    return clarify()
