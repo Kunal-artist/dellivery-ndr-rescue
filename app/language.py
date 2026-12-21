@@ -50,6 +50,18 @@ def detect(text: str, previous: str) -> str:
 
 
 COPY = {
+    "amount": (
+        "The cash amount due on delivery is ₹{amount}.",
+        "Delivery par ₹{amount} cash dena hai.",
+        "डिलीवरी पर ₹{amount} नकद देने हैं।",
+        "டெலிவரியின் போது ₹{amount} பணமாகச் செலுத்த வேண்டும்.",
+    ),
+    "tracking": (
+        "The last delivery attempt was unsuccessful. I can help arrange another attempt or connect you with the team for an update.",
+        "Pichhli delivery nahi ho paayi. Dobara delivery chahiye ya team se update lena hai?",
+        "पिछली डिलीवरी नहीं हो पाई। दोबारा डिलीवरी चाहिए या टीम से जानकारी लेना चाहेंगे?",
+        "கடைசி முயற்சியில் டெலிவரி செய்ய முடியவில்லை. மீண்டும் முயற்சிக்க வேண்டுமா அல்லது குழுவிடம் விவரம் கேட்கலாமா?",
+    ),
     "intro": (
         "Hi! This is Dellivery about your {brand} order.",
         "Namaste! Dellivery se aapke {brand} order ke baare mein message hai.",
@@ -174,10 +186,10 @@ COPY = {
         "உங்கள் முகவரி மாற்றப்பட்டது.",
     ),
     "prepaid": (
-        "Switched to prepaid. Please use only the official payment link sent by Dellivery.",
-        "Prepaid ho gaya. Sirf Dellivery ka official payment link use kijiye.",
-        "प्रीपेड कर दिया गया है। केवल Dellivery के आधिकारिक लिंक से भुगतान करें।",
-        "முன்பணம் செலுத்தும் முறைக்கு மாற்றப்பட்டது. Dellivery அனுப்பும் அதிகாரப்பூர்வ இணைப்பை மட்டும் பயன்படுத்தவும்.",
+        "Payment link requested. Payment is still pending. Please use only the official link from Dellivery.",
+        "Payment link ki request ho gayi. Payment abhi baaki hai. Sirf Dellivery ka official link use kijiye.",
+        "भुगतान लिंक का अनुरोध भेज दिया है। भुगतान अभी बाकी है। केवल Dellivery के आधिकारिक लिंक से भुगतान करें।",
+        "கட்டண இணைப்பு கோரப்பட்டது. கட்டணம் இன்னும் செலுத்தப்படவில்லை. Dellivery அனுப்பும் அதிகாரப்பூர்வ இணைப்பை மட்டும் பயன்படுத்தவும்.",
     ),
     "rto": (
         "The return has been recorded. Thank you for letting us know.",

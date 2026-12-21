@@ -1,7 +1,7 @@
 """Deterministic, versionable dialogue state. Mutations are never executed here."""
 
 from collections.abc import Callable
-from datetime import datetime
+from datetime import datetime, timedelta
 import re
 import unicodedata
 
@@ -146,7 +146,13 @@ def confirmation(lang: str, action: str, fields: dict) -> str:
 
 
 def turn(
-    ndr: dict, state: dict, text: str, now: datetime, serviceable: Callable[[str], bool]
+    ndr: dict,
+    state: dict,
+    text: str,
+    now: datetime,
+    serviceable: Callable[[str], bool],
+    *,
+    assist=None,
 ) -> Reply:
     raw = clean(text)
     norm = plain(raw)
@@ -252,7 +258,48 @@ def turn(
             return clarify()
         return propose("address_update", fields)
 
-    if schedule or re.search(SCHEDULE, norm) or affirmative:
+    # The model is downstream of consent and safety rules. It can fill missing
+    # preferences, but cannot supply a confirmation or generate customer copy.
+    scheduling = bool(schedule or re.search(SCHEDULE, norm) or affirmative)
+    partial = len(schedule) < 2 and len(norm.split()) >= 3 and not affirmative
+    if assist and "error" not in schedule and (not scheduling or partial):
+        hint = assist(raw)
+        if hint and hint.intent != "unclear":
+            if not re.search("[\u0900-\u097f\u0b80-\u0bff]", raw):
+                lang = current["lang"] = hint.language
+            if hint.intent == "reattempt":
+                scheduling = True
+                if hint.day != "unknown":
+                    offset = ("today", "tomorrow", "day_after_tomorrow", "in_three_days").index(
+                        hint.day
+                    )
+                    schedule.setdefault("date", (now.date() + timedelta(days=offset)).isoformat())
+                if hint.slot != "unknown":
+                    schedule.setdefault("slot", hint.slot)
+            elif hint.intent in ("handoff", "no_promise"):
+                return finish(hint.intent)
+            elif hint.intent in ("amount", "tracking"):
+                if hint.intent == "amount":
+                    amount = ndr.get("cod_amount")
+                    if (
+                        not re.fullmatch(r"[0-9]{1,8}(?:\.[0-9]{1,2})?", str(amount))
+                        or ndr.get("payment_mode", "COD") != "COD"
+                    ):
+                        return finish("handoff")
+                    answer = say(lang, "amount", amount=amount)
+                else:
+                    answer = say(lang, "tracking")
+                if proposal:
+                    answer += " " + confirmation(lang, proposal["action"], proposal["payload"])
+                return {**state, **current}, answer, None, None
+            elif schedule:
+                return clarify()
+            elif hint.intent == "address_update":
+                return question("house", {}, "address_update")
+            elif hint.intent in ("rto", "prepaid"):
+                return propose(hint.intent, {})
+
+    if scheduling:
         fields = draft.copy() if flow == "reattempt" else {}
         fields.update(schedule)
         if schedule.get("error") or not slots.available(fields, now):

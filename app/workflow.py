@@ -70,7 +70,8 @@ def message(case, at, actor, text):
 
 
 class Workflow:
-    def __init__(self, store: Store, tms: Tms, clock=time.time):
+    def __init__(self, store: Store, tms: Tms, clock=time.time, *, gemini=None):
+        self.gemini = gemini
         self.store, self.tms, self.clock = store, tms, clock
         self.locks = [threading.RLock() for _ in range(257)]
 
@@ -152,14 +153,26 @@ class Workflow:
                 event(c, self.clock(), "PIN verified" if ok else "PIN not served")
                 return ok
 
+            def assist(raw):
+                hint, status = self.gemini.interpret(c["ndr"], c["state"], raw)
+                if status != "private":
+                    event(c, self.clock(), "Gemini interpretation", hint.intent if hint else status)
+                return hint
+
             try:
                 state, reply, action, payload = dialogue.turn(
-                    c["ndr"], c["state"], text, datetime.fromtimestamp(now, IST), check
+                    c["ndr"],
+                    c["state"],
+                    text,
+                    datetime.fromtimestamp(now, IST),
+                    check,
+                    assist=assist if self.gemini else None,
                 )
             except TmsError:
                 state, action, payload = c["state"], "handoff", None
                 reply = dialogue.handoff(state["lang"])
                 event(c, self.clock(), "PIN check unavailable")
+            now = self.clock()
             c["state"] = state
             if stop and action != "opt_out":
                 raise Blocked()

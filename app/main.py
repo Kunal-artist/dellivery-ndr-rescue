@@ -14,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ConfigDict
 
 from . import demo, views
+from .gemini import Gemini
 from .simulator import Simulator
 from .store import Store, Stale
 from .tms import Tms, TmsError, BASE_URL
@@ -64,7 +65,8 @@ def create_app(live=None):
         os.getenv("TMS_BASE_URL", BASE_URL),
         quota_path=home / "quota.sqlite",
     )
-    evaluator = Workflow(Store(home / "live.sqlite", secret), live)
+    gemini = Gemini.configured()
+    evaluator = Workflow(Store(home / "live.sqlite", secret), live, gemini=gemini)
     simulator = None
     if key:
         desk = evaluator
@@ -74,6 +76,7 @@ def create_app(live=None):
         desk = Workflow(
             Store(home / "demo.sqlite", secret),
             Tms("https://simulator.test", simulator.transport, limit=None),
+            gemini=gemini,
         )
     tenant = desk.tenant(key)
     stop = Event()
@@ -103,10 +106,14 @@ def create_app(live=None):
         threads = [Thread(target=worker, args=job, daemon=True) for job in jobs]
         for thread in threads:
             thread.start()
-        yield
-        stop.set()
-        for thread in threads:
-            thread.join(timeout=1)
+        try:
+            yield
+        finally:
+            stop.set()
+            for thread in threads:
+                thread.join(timeout=1)
+            if gemini:
+                gemini.http.close()
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -150,7 +157,11 @@ def create_app(live=None):
 
     @app.get("/healthz")
     def health():
-        return {"ok": True, "workers": "degraded" if failures else "ok"}
+        return {
+            "ok": True,
+            "workers": "degraded" if failures else "ok",
+            "gemini_configured": gemini is not None,
+        }
 
     if enabled:
 
