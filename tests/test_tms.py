@@ -42,12 +42,15 @@ def test_scan_dedup_and_budget():
             return httpx.Response(429, headers={"Retry-After": "3"})
         if len(calls) == 2:
             return httpx.Response(500)
-        start = int(request.url.params.get("cursor", "0"))
+        assert request.url.params["status"] == "open" and request.url.params["per_page"] == "50"
+        page = int(request.url.params["page"])
+        start = (page - 1) * 50
         rows = [
             dict(NDR, awb=f"AWB{i}", ndr_id=str(i)) for i in range(max(0, start - 1), start + 50)
         ]
-        cursor = start + 50 if start + 50 < 2000 else None
-        return httpx.Response(200, json={"items": rows, "next_cursor": cursor})
+        return httpx.Response(
+            200, json={"data": rows, "next_page": page + 1 if page < 40 else None}
+        )
 
     tms = client(handle, clock)
     ids = [r["ndr_id"] for rows, _ in tms.pages("k") for r in rows]
@@ -61,7 +64,7 @@ def test_quota_persists_per_key(tmp_path):
     path = tmp_path / "quota.db"
 
     def handler(_):
-        return httpx.Response(200, json=NDR)
+        return httpx.Response(200, json={"data": [NDR]})
 
     first = client(handler, clock, quota_path=path)
     for _ in range(30):
@@ -113,7 +116,7 @@ def test_error_policy(status, count, ambiguous, caplog):
     assert failure.value.status == status and failure.value.ambiguous is ambiguous
     assert failure.value.retryable is (count == 4)
     assert {r.headers["Idempotency-Key"] for r in requests} == {"unique"}
-    assert all(json.loads(r.content) == SLOT for r in requests)
+    assert all(json.loads(r.content) == dict(SLOT, note="Customer confirmed") for r in requests)
     for canary in ("private-address", "secret-token", "AWB701"):
         assert canary not in caplog.text + str(failure.value)
 
@@ -128,7 +131,7 @@ def test_read_contracts_and_cycles():
     assert not tms.serviceable("k", "56000")
     with pytest.raises(TmsError):
         tms.lookup("k", "missing")
-    cycling = client(lambda _: httpx.Response(200, json={"items": [NDR], "next_cursor": "x"}))
+    cycling = client(lambda _: httpx.Response(200, json={"data": [NDR], "next_page": 1}))
     with pytest.raises(TmsError):
         list(cycling.pages("k"))
     malformed = client(lambda _: httpx.Response(200, json={"serviceable": "false"}))
@@ -184,10 +187,27 @@ def test_credentials_are_isolated_across_lookups():
     seen = []
 
     def handler(request):
-        seen.append((request.headers["X-API-Key"], request.headers.get("Cookie")))
-        return httpx.Response(200, json=NDR, headers={"Set-Cookie": "session=first; Path=/"})
+        assert request.url.path == "/v1/ndr" and request.url.params["awb"] == "AWB701"
+        seen.append((request.headers["Authorization"], request.headers.get("Cookie")))
+        return httpx.Response(
+            200, json={"data": [NDR]}, headers={"Set-Cookie": "session=first; Path=/"}
+        )
 
     tms = client(handler)
     for key in ("first", "second"):
         tms.lookup(key, "AWB701")
-    assert seen == [("first", None), ("second", None)]
+    assert seen == [("Bearer first", None), ("Bearer second", None)]
+
+
+def test_mismatched_receipt_never_accepted():
+    tms = client(
+        lambda _: httpx.Response(
+            200,
+            json=dict(
+                awb="AWB701", status="REATTEMPT_SCHEDULED", next_attempt=dict(SLOT, slot="evening")
+            ),
+        )
+    )
+    with pytest.raises(TmsError) as exc:
+        tms.apply("tenant", "AWB701", "reattempt", SLOT, "operation")
+    assert exc.value.ambiguous

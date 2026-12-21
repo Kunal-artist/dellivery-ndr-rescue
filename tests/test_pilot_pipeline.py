@@ -23,6 +23,7 @@ def test_every_pilot_turn_with_a_lost_response_on_each_mutation(tmp_path):
             awb=f"TEST{i}",
             ndr_id=f"NDR{i}",
             brand=r["brand"],
+            address={"city": r["city"]},
             reason_code=r["reason_code"],
             customer={"preferred_language": r["language"]},
             payment_mode="COD",
@@ -61,6 +62,7 @@ def test_every_pilot_turn_with_a_lost_response_on_each_mutation(tmp_path):
                 )
             if action == "address_update":
                 expected = {k: str(gold[k]) for k in ("line1", "landmark", "pincode")}
+                expected["city"] = row["city"]
             # No raw payload in the pytest output on failure.
             if actual["payload"] != expected:
                 pytest.fail("Unexpected payload for synthetic shipment " + ndr["awb"])

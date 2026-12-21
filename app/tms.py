@@ -1,4 +1,4 @@
-"""Synchronous TMS boundary. Paths and response shapes are provisional until live verification."""
+"""Dellivery sandbox transport. Map internal intents to the verified HTTP contract."""
 
 from __future__ import annotations
 
@@ -19,9 +19,17 @@ from urllib.parse import quote
 import httpx
 
 
-ACTIONS = frozenset({"reattempt", "address_update", "prepaid", "rto", "opt_out"})
+BASE_URL = "https://d2fx6o52qv8n2b.cloudfront.net"
+ACTIONS = {
+    "reattempt": "reattempt",
+    "address_update": "address",
+    "prepaid": "payment-mode",
+    "rto": "rto",
+    "opt_out": "opt-out",
+}
 ROUTES = {
-    "lookup": "/v1/ndr/{awb}",
+    "lookup": "/v1/ndr",
+    "shipment": "/v1/shipments/{awb}",
     "pages": "/v1/ndr",
     "serviceable": "/v1/pincodes/{pin}",
     "apply": "/v1/shipments/{awb}/{action}",
@@ -137,8 +145,8 @@ class Tms:
         transport=None,
         *,
         routes: dict[str, str] | None = None,
-        auth_header: str = "X-API-Key",
-        auth_prefix: str = "",
+        auth_header: str = "Authorization",
+        auth_prefix: str = "Bearer ",
         quota_path: str | Path | None = None,
         limit: int | None = 30,
         clock=time.time,
@@ -242,45 +250,51 @@ class Tms:
             self.sleep(random.uniform(0, min(4, 0.25 * 2 ** (attempt - 1))))
 
     def lookup(self, key: str, awb: str) -> dict:
-        result = self._request(key, "lookup", fields={"awb": _segment(awb)})
-        record = _event(result.get("ndr", result))
+        rows = self._request(key, "lookup", params={"awb": _segment(awb)}).get("data")
+        if rows == []:
+            raise TmsError("No NDR", 404)
+        if not isinstance(rows, list) or len(rows) != 1:
+            raise TmsError("Expected one NDR")
+        record = _event(rows[0])
         if record["awb"] != awb:
             raise TmsError("Unexpected AWB")
         return record
 
+    def shipment(self, key: str, awb: str) -> dict:
+        result = self._request(key, "shipment", fields={"awb": _segment(awb)})
+        if result.get("awb") != awb or not isinstance(result.get("timeline"), list):
+            raise TmsError("Unexpected shipment")
+        return result
+
     def pages(self, key: str, cursor=None) -> Iterator[tuple[list[dict], str | None]]:
-        cursors = set()
+        page = int(cursor or 1)
         ids = set()
         while True:
-            params = {"limit": 50}
-            if cursor is not None:
-                params["cursor"] = cursor
-                cursors.add(str(cursor))
+            params = {"status": "open", "page": page, "per_page": 50}
             result = self._request(key, "pages", params=params)
-            if not isinstance(result.get("items"), list):
+            if not isinstance(result.get("data"), list) or "next_page" not in result:
                 raise TmsError("Malformed NDR page")
             rows = []
-            for row in result["items"]:
+            for row in result["data"]:
                 ndr_id = _event(row)["ndr_id"]
                 if ndr_id not in ids:
                     ids.add(ndr_id)
                     rows.append(row)
-            cursor = result.get("next_cursor")
-            if cursor is not None:
-                if type(cursor) not in (str, int) or not str(cursor) or str(cursor) in cursors:
-                    raise TmsError("Invalid pagination cursor")
-                cursor = str(cursor)
-            yield rows, cursor
-            if cursor is None:
+            nxt = result["next_page"]
+            if nxt is not None and (type(nxt) is not int or nxt != page + 1):
+                raise TmsError("Invalid next page")
+            yield rows, str(nxt) if nxt else None
+            if nxt is None:
                 return
+            page = nxt
 
     def serviceable(self, key: str, pin: str) -> bool:
         if not re.fullmatch(r"[1-9][0-9]{5}", pin):
             return False
         result = self._request(key, "serviceable", fields={"pin": pin})
-        if not isinstance(result.get("serviceable"), bool):
+        if not isinstance(result.get("serviceable"), bool) or result.get("pincode", pin) != pin:
             raise TmsError("Invalid serviceability response")
-        return result["serviceable"]
+        return result["serviceable"] and result.get("valid", True) is True
 
     def apply(
         self,
@@ -293,21 +307,36 @@ class Tms:
     ) -> dict:
         if action not in ACTIONS:
             raise TmsError("Unsupported action", 400)
+        body = {
+            "reattempt": dict(payload, note="Customer confirmed"),
+            "address_update": payload,
+            "prepaid": {"mode": "prepaid"},
+            "rto": {"reason": "Customer confirmed return"},
+            "opt_out": {},
+        }[action]
+        if action == "address_update" and not all(
+            body.get(k) for k in ("line1", "landmark", "pincode", "city")
+        ):
+            raise TmsError("Missing address field", 422)
         result = self._request(
             key,
             "apply",
-            fields={"awb": _segment(awb), "action": action},
-            payload=payload,
+            fields={"awb": _segment(awb), "action": ACTIONS[action]},
+            payload=body,
             idempotency_key=idempotency_key,
             on_attempt=on_attempt,
         )
-        if (
-            result.get("status") != "applied"
-            or result.get("action") != action
-            or result.get("awb", awb) != awb
-            or not isinstance(result.get("receipt_id"), str)
-            or not result["receipt_id"]
-        ):
+        matches = {
+            "reattempt": result.get("status") == "REATTEMPT_SCHEDULED"
+            and result.get("next_attempt") == payload,
+            "address_update": result.get("address") == payload,
+            "prepaid": result.get("payment_mode") == "PREPAID_PENDING"
+            and bool(result.get("payment_link")),
+            "rto": result.get("status") == "RTO_CONFIRMED",
+            "opt_out": result.get("opted_out") is True,
+        }
+        if result.get("awb") != awb or not matches[action]:
             raise TmsError("Unverified TMS receipt", ambiguous=True)
-        fingerprint = hashlib.sha256(result["receipt_id"].encode()).hexdigest()[:16]
+        # The sandbox returns shipment state without a receipt identifier.
+        fingerprint = hashlib.sha256(idempotency_key.encode()).hexdigest()[:16]
         return {"status": "applied", "action": action, "receipt_id": fingerprint}

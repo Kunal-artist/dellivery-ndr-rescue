@@ -41,6 +41,7 @@ def shipment(index=None, reason=None, lang="en"):
         ndr_id="NDR-" + ref,
         customer=dict(name=NAMES[n % len(NAMES)], preferred_language=lang),
         brand=BRANDS[n % 5],
+        address={"city": "Bengaluru"},
         reason_code=reason or REASONS[n % 5],
         cod_amount=[1499, 899, 599, 1799, 749][n % 5],
         payment_mode="COD",

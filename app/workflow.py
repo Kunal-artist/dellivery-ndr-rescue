@@ -164,6 +164,8 @@ class Workflow:
             if stop and action != "opt_out":
                 raise Blocked()
             if action in WRITES or action == "opt_out":
+                if action == "address_update":
+                    payload = dict(payload, city=(c["ndr"].get("address") or {}).get("city"))
                 op = dict(
                     id=secrets.token_hex(16),
                     action=action,

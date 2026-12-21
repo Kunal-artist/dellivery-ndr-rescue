@@ -4,7 +4,6 @@ import hashlib
 import json
 import re
 import threading
-import uuid
 
 import httpx
 
@@ -25,41 +24,57 @@ class Simulator:
         return bool(re.fullmatch(r"[1-9][0-9]{5}", pin)) and pin not in {"123456", "999999"}
 
     def _handle(self, request: httpx.Request) -> httpx.Response:
-        token = request.headers.get("X-API-Key")
-        if not token:
+        token = request.headers.get("Authorization", "")
+        if not token.startswith("Bearer "):
             return httpx.Response(401)
         path = request.url.path
         if request.method == "GET":
             if path == "/v1/ndr":
                 params = request.url.params
-                start = int(params.get("cursor", "0"))
-                end = start + min(50, int(params["limit"]))
+                if "awb" in params:
+                    event = self.events.get(params["awb"])
+                    return httpx.Response(
+                        200, json={"data": [event] if event else [], "next_page": None}
+                    )
+                page = int(params["page"])
+                size = min(50, int(params["per_page"]))
+                start = (page - 1) * size
+                end = start + size
                 rows = list(self.events.values())
                 return httpx.Response(
                     200,
                     json={
-                        "items": rows[start:end],
-                        "next_cursor": str(end) if end < len(rows) else None,
+                        "data": rows[start:end],
+                        "next_page": page + 1 if end < len(rows) else None,
                     },
                 )
-            if path.startswith("/v1/ndr/"):
-                event = self.events.get(path.split("/")[-1])
-                return httpx.Response(200, json=event) if event else httpx.Response(404)
             if path.startswith("/v1/pincodes/"):
                 return httpx.Response(200, json={"serviceable": self._served(path.split("/")[-1])})
 
         match = re.fullmatch(
-            r"/v1/shipments/([^/]+)/(reattempt|address_update|prepaid|rto|opt_out)", path
+            r"/v1/shipments/([^/]+)/(reattempt|address|payment-mode|rto|opt-out)", path
         )
         if request.method != "POST" or not match:
             return httpx.Response(404)
-        awb, action = match.groups()
+        awb, resource = match.groups()
+        action = {"address": "address_update", "payment-mode": "prepaid", "opt-out": "opt_out"}.get(
+            resource, resource
+        )
         if awb not in self.events:
             return httpx.Response(404)
         intent = request.headers.get("Idempotency-Key")
         if not intent:
             return httpx.Response(400)
         payload = json.loads(request.content)
+        if action == "reattempt":
+            if not payload.pop("note", None):
+                return httpx.Response(422)
+        if action == "rto":
+            if not payload.pop("reason", None):
+                return httpx.Response(422)
+        if action == "prepaid":
+            if payload.pop("mode", None) != "prepaid":
+                return httpx.Response(422)
         key = (hashlib.sha256(token.encode()).digest(), intent)
         effect = {"awb": awb, "action": action, "payload": payload}
         with self._lock:
@@ -70,12 +85,19 @@ class Simulator:
                 return httpx.Response(200, json=receipt)
             if action == "address_update" and not self._served(str(payload.get("pincode", ""))):
                 return httpx.Response(422)
-            receipt = {
-                "awb": awb,
-                "action": action,
-                "status": "applied",
-                "receipt_id": uuid.uuid4().hex,
-            }
+            receipt = {"awb": awb, "status": "NDR"}
+            receipt.update(
+                {
+                    "reattempt": {"status": "REATTEMPT_SCHEDULED", "next_attempt": payload},
+                    "prepaid": {
+                        "payment_mode": "PREPAID_PENDING",
+                        "payment_link": "simulation-only",
+                    },
+                    "address_update": {"address": payload},
+                    "rto": {"status": "RTO_CONFIRMED"},
+                    "opt_out": {"opted_out": True},
+                }[action]
+            )
             self.effects.append(effect)
             self._receipts[key] = (effect, receipt)
             if self.drop_next:

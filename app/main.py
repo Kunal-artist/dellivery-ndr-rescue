@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field, ConfigDict
 from . import demo, views
 from .simulator import Simulator
 from .store import Store, Stale
-from .tms import Tms, TmsError
+from .tms import Tms, TmsError, BASE_URL
 from .workflow import Workflow, Blocked, HUMAN
 
 DIST = Path(__file__).resolve().parents[1] / "web" / "dist"
@@ -61,7 +61,7 @@ def create_app(live=None):
     if (key or os.getenv("RAILWAY_ENVIRONMENT") or os.getenv("RENDER")) and len(token) < 16:
         raise RuntimeError("Set OPS_TOKEN to a long random value for live or hosted use.")
     live = live or Tms(
-        os.getenv("TMS_BASE_URL", "https://d1koyi9gmfyw6w.cloudfront.net"),
+        os.getenv("TMS_BASE_URL", BASE_URL),
         quota_path=home / "quota.sqlite",
     )
     evaluator = Workflow(Store(home / "live.sqlite", secret), live)
@@ -157,6 +157,10 @@ def create_app(live=None):
         @app.post("/api/eval/conversations")
         def start(body: Start):
             ndr = live.lookup(body.tms_api_key, body.awb)
+            if ndr.get("status") == "closed" and not evaluator.store.find(
+                evaluator.tenant(body.tms_api_key), ndr["ndr_id"]
+            ):
+                raise HTTPException(409, "NDR is already closed.")
             c = evaluator.start(body.tms_api_key, ndr)
             msgs = (
                 [] if evaluator.store.suppressed(c["tenant"], c["contact"]) else c["messages"][:1]
