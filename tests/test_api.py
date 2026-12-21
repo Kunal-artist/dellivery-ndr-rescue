@@ -110,3 +110,62 @@ def test_auto_detect_during_operator_takeover(api):
     assert case["messages"][-1]["actor"] == "customer" and case["lang"] == "ta"
     case = client.post(path + "reply", headers=ops, json={"text": "landmark"}).json()
     assert "அருகிலுள்ள" in case["messages"][-1]["text"]
+
+
+def test_retries_and_stale_consent_on_customer_link(api):
+    client, _ = api
+    ops = {"Authorization": "Bearer operator-only"}
+    cid = client.post("/api/ops", headers=ops, json={"reason": "COD_NOT_READY"}).json()["id"]
+    path = "/api/ops/" + cid
+    detail = client.get(path, headers=ops).json()
+    auth = {"Authorization": "Bearer " + detail["token"]}
+
+    def send(text, mid, version):
+        return client.post(
+            "/api/chat", headers=auth, json=dict(text=text, client_id=mid, expected_version=version)
+        )
+
+    proposal = send("pay online", "proposal1", detail["version"]).json()
+    assert send("pay online", "proposal1", detail["version"]).json() == proposal
+    assert send("return it", "proposal1", proposal["version"]).status_code == 409
+    changed = send("return it", "proposal2", proposal["version"]).json()
+    assert send("yes", "stale-yes", proposal["version"]).status_code == 409
+    assert not client.get(path, headers=ops).json()["operations"]
+    result = send("yes", "accepted", changed["version"]).json()
+    assert send("yes", "accepted", changed["version"]).json() == result
+    assert len(client.get(path, headers=ops).json()["operations"]) == 1
+    assert send("STOP", "stop-now", 1).json()["status"] == "stopped"
+
+
+@pytest.mark.parametrize("lang,word", [("hi", "कूरियर"), ("ta", "டெலிவரி")])
+def test_approved_preview_matches_saved_reply_and_retries_once(api, lang, word):
+    client, _ = api
+    ops = {"Authorization": "Bearer operator-only"}
+    cid = client.post(
+        "/api/ops", headers=ops, json={"reason": "COD_NOT_READY", "lang": lang}
+    ).json()["id"]
+    path = "/api/ops/" + cid + "/"
+    case = client.post(path + "claim", headers=ops, json={"text": "ok"}).json()
+    assert word in case["templates"]["checking"]
+    data = dict(text="checking", client_id="operator-1", expected_version=case["version"])
+    for _ in range(2):
+        result = client.post(path + "reply", headers=ops, json=data).json()
+        assert [m["text"] for m in result["messages"] if m["actor"] == "ops"] == [
+            case["templates"]["checking"]
+        ]
+    assert (
+        client.post(
+            path + "reply", headers=ops, json=dict(data, client_id="another-id")
+        ).status_code
+        == 409
+    )
+
+
+def test_verified_slot_has_consent_and_receipt(api):
+    client, _ = api
+    headers = {"Authorization": "Bearer operator-only"}
+    cases = client.get("/api/ops", headers=headers).json()["cases"]
+    case = next(c for c in cases if c["outcome"] == "reattempt")
+    assert case["contact_delay"] is not None
+    op = client.get("/api/ops/" + case["id"], headers=headers).json()["operations"][0]
+    assert op["confirmed_at"] and op["receipt"] and op["booking"]["date"] and op["booking"]["slot"]

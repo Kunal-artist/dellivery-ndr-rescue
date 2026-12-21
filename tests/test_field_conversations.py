@@ -265,7 +265,11 @@ def test_change_after_commit_requires_review(start, followup):
     assert w.receive(cid, followup)
     assert w.store.read(cid)["status"] == "needs_ops"
     w.ownership(cid, True)
-    w.ownership(cid, False)
+    from app.workflow import Blocked
+
+    with pytest.raises(Blocked):
+        w.ownership(cid, False)
+    w.ownership(cid, False, resolution="Dispatch confirmed correction")
     w.receive(cid, "Wednesday afternoon")
     w.receive(cid, "yes")
     assert len(remote.effects) == 1

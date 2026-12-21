@@ -1,14 +1,30 @@
 """Explicit response projections. Transport credentials never cross this boundary."""
 
+from datetime import datetime
+
 from .dialogue import suggest
+from .language import LANGUAGES
+from .workflow import HUMAN
+
+
+def outreach_delay(ndr, first):
+    try:
+        stamp = datetime.fromisoformat(ndr.get("attempted_at") or "")
+        if stamp.tzinfo and first is not None and first >= stamp.timestamp():
+            return first - stamp.timestamp()
+    except (ValueError, TypeError, OverflowError, OSError):
+        pass
+    return None
 
 
 def summary(case):
     ndr = case["ndr"]
     customer = ndr.get("customer") or {}
     waiting_for_language = not case["replied"] and not customer.get("preferred_language")
+    first = next((m["at"] for m in case["messages"] if m["actor"] == "agent"), None)
     return dict(
         id=case["id"],
+        version=case["version"],
         name=customer.get("name") or "Customer",
         awb=ndr["awb"],
         brand=ndr.get("brand", "Dellivery"),
@@ -21,7 +37,15 @@ def summary(case):
         updated=case["updated"],
         resolved=case["resolved"],
         outcome=case["outcome"],
-        contacted=any(m["actor"] == "agent" for m in case["messages"]),
+        contacted=first is not None,
+        contact_delay=outreach_delay(ndr, first),
+        outbound=sum(m["actor"] in ("agent", "ops") for m in case["messages"]),
+        inferences=sum(
+            t["label"] == "Gemini interpretation"
+            and t["detail"] not in ("cooldown", "daily limit", "quota unavailable")
+            for t in case["timeline"]
+        ),
+        takeovers=sum(t["label"] == "Operator took over" for t in case["timeline"]),
         replied=case["replied"],
         last=case["timeline"][-1]["label"],
     )
@@ -32,6 +56,7 @@ def chat(case):
     choices = suggest(lang) if case["state"].get("proposal") else []
     return dict(
         messages=case["messages"],
+        version=case["version"],
         status=case["status"],
         choices=choices,
         lang=lang,
@@ -40,11 +65,28 @@ def chat(case):
 
 
 def detail(case, token):
+    lang = LANGUAGES.index(case["state"]["lang"])
+    confirmations = [
+        t["at"]
+        for t in case["timeline"]
+        if t["label"] in ("Customer confirmed", "Opt-out requested")
+    ]
+    operations = []
+    for i, op in enumerate(case["ops"]):
+        item = {k: op[k] for k in ("action", "status", "attempts")}
+        item["confirmed_at"] = op.get(
+            "confirmed_at", confirmations[i] if i < len(confirmations) else None
+        )
+        item["receipt"] = op.get("receipt")
+        if op["action"] == "reattempt":
+            item["booking"] = {k: op["payload"][k] for k in ("date", "slot")}
+        operations.append(item)
     return dict(
         **summary(case),
+        templates={key: copy[lang] for key, copy in HUMAN.items()},
         messages=case["messages"],
         timeline=case["timeline"],
         token=token,
         proposal=case["state"].get("proposal"),
-        operations=[{k: op[k] for k in ("action", "status", "attempts")} for op in case["ops"]],
+        operations=operations,
     )

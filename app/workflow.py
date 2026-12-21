@@ -58,9 +58,11 @@ def event(case, at, label, detail=""):
     case["timeline"].append(dict(at=at, label=label, detail=detail))
 
 
-def message(case, at, actor, text):
+def message(case, at, actor, text, client_id=None):
     if text:
         case["messages"].append(dict(at=at, actor=actor, text=text))
+        if client_id:
+            case["messages"][-1]["client_id"] = client_id
         event(
             case,
             at,
@@ -68,6 +70,19 @@ def message(case, at, actor, text):
                 actor
             ],
         )
+
+
+def already_received(case, client_id, actor, text):
+    """Read the encrypted message journal under the contact lock, before routing a retry."""
+    if not client_id:
+        return False
+    for item in case["messages"]:
+        if item.get("client_id") == client_id:
+            allowed = HUMAN.get(text, ()) if actor == "ops" else (text,)
+            if item["actor"] != actor or item["text"] not in allowed:
+                raise Blocked()
+            return True
+    return False
 
 
 class Workflow:
@@ -134,13 +149,21 @@ class Workflow:
     def _blocked(self, c):
         return self.store.suppressed(c["tenant"], c["contact"])
 
-    def receive(self, cid, text):
+    def receive(self, cid, text, *, client_id=None, expected_version=None):
         with self._lock(self.store.read(cid)["contact"]):
             c = self.store.read(cid)
             now = self.clock()
-            if self._blocked(c):
+            if self._blocked(c) or already_received(c, client_id, "customer", text):
                 return []
             stop = dialogue.is_stop(text)
+            # A delayed confirmation cannot approve a newer proposal, even from another tab.
+            if (
+                not stop
+                and expected_version is not None
+                and expected_version != c["version"]
+                and (c["state"].get("proposal") or dialogue.acknowledgement(text, c["outcome"]))
+            ):
+                raise Blocked()
             if not stop and c["status"] in ("closed", "stopped"):
                 return []
             if (
@@ -150,7 +173,7 @@ class Workflow:
             ):
                 return []
             c["replied"] = True
-            message(c, now, "customer", text)
+            message(c, now, "customer", text, client_id)
             if not stop and c["status"] != "active":
                 if c["status"] in ("human", "needs_ops", "resolved"):
                     c["state"]["lang"] = detect(dialogue.clean(text).lower(), c["state"]["lang"])
@@ -201,6 +224,7 @@ class Workflow:
                     id=secrets.token_hex(16),
                     action=action,
                     payload=payload or {},
+                    confirmed_at=now,
                     attempts=0,
                     status="pending",
                     retry_at=0,
@@ -279,12 +303,21 @@ class Workflow:
         self.store.save(c)
         return replies
 
-    def ownership(self, cid, take):
+    def ownership(self, cid, take, *, resolution=None, expected_version=None):
         with self._lock(self.store.read(cid)["contact"]):
             c = self.store.read(cid)
             allowed = ("active", "needs_ops") if take else ("human",)
             if self._blocked(c) or c["status"] not in allowed:
                 raise Blocked()
+            if expected_version is not None and c["version"] != expected_version:
+                raise Blocked()
+            if not take and c["resolved"] is not None:
+                if resolution not in (
+                    "Dispatch confirmed correction",
+                    "Customer kept original instruction",
+                ):
+                    raise Blocked()
+                event(c, self.clock(), "Follow-up resolution", resolution)
             c["status"] = (
                 "human" if take else ("resolved" if c["resolved"] is not None else "active")
             )
@@ -303,13 +336,17 @@ class Workflow:
             )
             self.store.save(c)
 
-    def human(self, cid, template):
+    def human(self, cid, template, *, client_id=None, expected_version=None):
         with self._lock(self.store.read(cid)["contact"]):
             c = self.store.read(cid)
+            if already_received(c, client_id, "ops", template):
+                return
+            if expected_version is not None and expected_version != c["version"]:
+                raise Blocked()
             if c["status"] != "human" or self._blocked(c) or template not in HUMAN:
                 raise Blocked()
             index = ("en", "hinglish", "hi", "ta").index(c["state"]["lang"])
-            message(c, self.clock(), "ops", HUMAN[template][index])
+            message(c, self.clock(), "ops", HUMAN[template][index], client_id)
             self.store.save(c)
 
     def tick(self):

@@ -36,6 +36,11 @@ class Text(Body):
     text: str = Field(min_length=1, max_length=1500)
 
 
+class ChatText(Text):
+    client_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{8,80}$")
+    expected_version: int | None = Field(default=None, ge=1)
+
+
 class New(Body):
     reason: str
     lang: str | None = None
@@ -214,8 +219,10 @@ def create_app(live=None):
         return views.chat(c)
 
     @app.post("/api/chat")
-    def customer_message(body: Text, c=Depends(public_case)):
-        desk.receive(c["id"], body.text)
+    def customer_message(body: ChatText, c=Depends(public_case)):
+        desk.receive(
+            c["id"], body.text, client_id=body.client_id, expected_version=body.expected_version
+        )
         return views.chat(scoped(c["id"]))
 
     @app.get("/api/ops", dependencies=[Depends(authorize)])
@@ -244,14 +251,20 @@ def create_app(live=None):
         return views.detail(scoped(cid), desk.store.box.encrypt(cid.encode()).decode())
 
     @app.post("/api/ops/{cid}/{action}", dependencies=[Depends(authorize)])
-    def act(cid: str, action: str, body: Text):
+    def act(cid: str, action: str, body: ChatText):
         scoped(cid)
         if action in ("claim", "release"):
-            desk.ownership(cid, action == "claim")
+            desk.ownership(
+                cid, action == "claim", resolution=body.text, expected_version=body.expected_version
+            )
         elif action == "reply":
-            desk.human(cid, body.text)
+            desk.human(
+                cid, body.text, client_id=body.client_id, expected_version=body.expected_version
+            )
         elif action == "simulate" and simulator:
-            desk.receive(cid, body.text)
+            desk.receive(
+                cid, body.text, client_id=body.client_id, expected_version=body.expected_version
+            )
         else:
             raise HTTPException(400, "Action unavailable.")
         return get_case(cid)
