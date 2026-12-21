@@ -13,6 +13,8 @@ The CLI prints aggregate JSON. A threshold miss or replay error fails the comman
 
 ## Current local results on 21 December 2026
 
+The scorer runs offline. The 300-case integration replay also enables the Gemini adapter with a mock transport that fails on any outbound request. This guards the local path for straightforward conversations. Separate tests exercise masked multilingual input, unavailable inference, quota exhaustion and follow-up confirmation. The [live checks](tms-contract.md) use synthetic messages and measure integration behavior only.
+
 The final dialogue regression run matched 300/300 pilot outcomes and 40/40 challenge outcomes. The team inspected failure cases while developing both sets. These results measure regression coverage. They cannot predict a hidden-test score or operational rescue rate. The challenge also passes with the optional local classifier disabled. See the separate paraphrase and ambiguity tests for the classifier's role.
 
 The integration replay in `tests/test_pilot_pipeline.py` uses all 300 cases with the actual workflow, SQLite, HTTP client and a simulated TMS. It drops the first successful response for every mutation. Each of 224 intended operations was verified after two attempts with exactly one effect. The total includes 97 bookings, 55 corrected addresses, 31 prepaid switches, 26 returns and 15 opt-outs. All 21 silent customers received one reminder followed by desk handoff. The replay injects a frozen clock and skips quota sleeps. A separate rolling-window test checks pagination, 429 and 500 handling.

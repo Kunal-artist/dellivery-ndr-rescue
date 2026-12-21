@@ -4,7 +4,7 @@
 
 The [v1 release](https://github.com/neeraj0786/aiopen-r2-datasets/releases/tag/dellivery-v1) contains a brief, transcript and two JSONL files. The downloaded ZIP matched the publisher’s SHA-256. Save [the release asset](https://github.com/neeraj0786/aiopen-r2-datasets/releases/download/dellivery-v1/dellivery_pack_v1.zip) as `.local/dellivery_pack_v1.zip` and run `python scripts/profile_pilot.py` to reproduce the counts. The script reads the ZIP in memory and emits aggregates only.
 
-The [sandbox URL](https://d1koyi9gmfyw6w.cloudfront.net/) matches the archive README. HTTPS failed at DNS resolution. Public DNS returned no [IPv4](https://dns.google/resolve?name=d1koyi9gmfyw6w.cloudfront.net&type=A) or [IPv6](https://dns.google/resolve?name=d1koyi9gmfyw6w.cloudfront.net&type=AAAA) records during this check. This is a point-in-time observation. No tenant was created or write tested. Until the docs are reachable, treat the kickoff contract as provisional.
+The original sandbox URL in the archive failed DNS resolution during discovery. The replacement [sandbox](https://d2fx6o52qv8n2b.cloudfront.net/) worked later that day. See the [verified contract and live test results](tms-contract.md).
 
 ## What should trigger each conversation
 

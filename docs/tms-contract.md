@@ -1,32 +1,38 @@
-# TMS adapter and verification gate
+# Dellivery TMS sandbox
 
-The [sandbox](https://d1koyi9gmfyw6w.cloudfront.net/) did not resolve during discovery. The [pilot pack](https://github.com/neeraj0786/aiopen-r2-datasets/releases/tag/dellivery-v1) and kickoff establish a 50-record feed, 30 requests per minute per API key, a PIN service, opt-out, and idempotency through the `Idempotency-Key` header. The brief gives `POST /v1/sandbox/tenants` for provisioning a disposable tenant. **The shipment routes and response fields below describe our simulator. They have not been verified against the hosted service.**
+The application uses the [replacement sandbox](https://d2fx6o52qv8n2b.cloudfront.net/). We tested from the local FastAPI evaluator on 21 December 2026 with a disposable tenant and synthetic shipments. Public deployment still needs an external check.
 
-## Provisional wire format
+## Verified requests
 
-Use `X-API-Key` for reads and writes. Pass the supplied tenant key for each request. The simulator indexes events by AWB and records effects independently per key.
+Provision a test tenant with `POST /v1/sandbox/tenants` and a JSON `name`. Pass the resulting key as `Authorization: Bearer <key>`. Keep it out of source control, logs and chat. The desk uses its configured tenant or the simulator. Evaluation always uses the key supplied with that conversation.
 
-| Operation | Simulated request | Expected response |
+| Operation | Request | Expected result |
 | --- | --- | --- |
-| Feed | GET `/v1/ndr?limit=50&cursor=...` | `items` containing NDRs and nullable `next_cursor`. Omit the cursor on page one. |
-| Shipment | GET `/v1/ndr/{awb}` | NDR record as in the pilot archive, optionally wrapped in `ndr`. |
-| PIN | GET `/v1/pincodes/{pin}` | Boolean `serviceable`. The fake accepts six digits starting with 1–9 except 123456 and 999999. This rule has no geographic meaning. |
-| Mutation | POST `/v1/shipments/{awb}/{action}` | JSON with `status=applied`, matching `action`, `receipt_id` and optional matching `awb`. |
+| Feed | GET `/v1/ndr?status=open&page=1&per_page=50` | `data` plus integer `next_page` or null |
+| Lookup | GET `/v1/ndr?awb={awb}` | One matching NDR in `data` |
+| Read-back | GET `/v1/shipments/{awb}` | Matching shipment with `timeline` |
+| PIN | GET `/v1/pincodes/{pin}` | Boolean `serviceable`, with local format validation first |
 
-The `reattempt` body contains `date` (ISO local calendar date) and `slot`. The `address_update` body contains `line1`, `landmark` and `pincode`. Send an empty object for `rto`, `prepaid` and `opt_out`. Never include a customer-facing payment link in logs. The TMS owns payment collection.
+Each write is a POST under `/v1/shipments/{awb}/` with an `Idempotency-Key`. Check the returned AWB and action-specific state before acknowledging success.
 
-## Reliability and safety
+| Suffix | JSON fields | Verified evidence |
+| --- | --- | --- |
+| `reattempt` | `date`, `slot`, `note` | `REATTEMPT_SCHEDULED` and matching `next_attempt` |
+| `address` | `line1`, `landmark`, `pincode`, `city` | Exact updated address |
+| `payment-mode` | `mode` set to `prepaid` | `PREPAID_PENDING` and a payment link |
+| `rto` | `reason` | `RTO_CONFIRMED` |
+| `opt-out` | Empty object | `opted_out` is true |
 
-- Pass one shared `Tms` instance per service and a persistent `quota_path` for restart-safe limits. Every request, retry and PIN check consumes the same rolling budget. Interactive requests take priority over a background poll waiting in the same process.
-- Use four attempts at most for transport errors, 408, 429 or 5xx. Apply randomized exponential backoff and per-key cooldowns. A cooldown beyond 60 seconds returns a retryable error promptly and blocks new calls until the recorded deadline.
-- Persist the operation key and body before dispatch. Retry the same bytes under the same key. A lost response, conflict, malformed receipt or server failure can leave the write ambiguous. Preserve that uncertainty across later rejections and never invent a second key. The adapter returns only a fingerprint of the receipt ID.
-- Set `Simulator.drop_next = True` to drop a response **after** applying one write. In-memory simulator receipts survive application-client reconstruction only while the simulator instance lives. Keep simulation separate from the live client. No automatic fixture fallback exists.
-- Run `python -m pytest -q tests/test_tms.py` to exercise paging, restart-safe budgets, error handling, concurrency and a lost response.
+Delivery dates run from today through three days ahead in India, excluding Sundays. Slots are morning, afternoon or evening. Same-day cutoffs are local policy. Address correction retains the shipment city. Cross-city redirection needs operator review. Neither an address update nor a payment-link request proves a new booking, payment or delivery.
 
-## Before enabling a live pilot
+## Failure handling
 
-1. Confirm DNS and inspect `GET /`. Provision a fresh sandbox tenant and keep its key in local secret storage.
-2. Check actual pagination, direct lookup, auth, body fields, PIN handling and status codes. Update `app/tms.py` via the `routes`, `auth_header` and `auth_prefix` arguments or adjust its wire mapping. Keep the public evaluator API unchanged.
-3. Check opt-out scope, link behavior, RTO, courier cutoffs, allowed attempts and whether address/payment changes trigger a booking automatically.
-4. Confirm idempotency retention, duplicate-response semantics and how to read back the shipment. In a disposable tenant, compare actual effects before and after dropping a successful response. Record redacted proof of one booking.
-5. Measure cold-start lookup, 429 handling and synchronous evaluator timing before release. An unresolved conflict must remain visible for desk reconciliation.
+A persistent rolling budget allows 30 requests per minute per key, including retries and PIN checks. Interactive traffic takes priority over polling. The client uses up to four attempts per cycle for transport errors, 408, 429 and 5xx, with jitter and per-key Retry-After cooldowns. The workflow stores the operation and body before dispatch. It reuses the same key across retries and restarts. Ambiguous outcomes block conflicting writes and eventually require operator review. The displayed reference is a fingerprint of the operation key because the sandbox supplies no separate receipt ID. Verify uncertain effects against the shipment timeline. The sandbox's idempotency retention period remains unknown.
+
+## Reproduce the live check
+
+With a disposable sandbox key supplied privately as `SMOKE_KEY`, run `python -m scripts.verify_sandbox --live`. This creates synthetic NDRs and changes them. It keeps Gemini disabled and tests both evaluator endpoints against the remote TMS. Use `python -m pytest -q tests/test_tms.py` for an offline transport check.
+
+The live run verified two distinct feed pages and read back exactly one event for each of `REATTEMPT_SCHEDULED`, `PAYMENT_LINK_SENT`, `ADDRESS_UPDATED`, `RTO_CONFIRMED` and `CUSTOMER_OPTED_OUT`. The transport deliberately dropped the first successful booking response. The retry produced one matching booking. After STOP, another customer message received no reply.
+
+A separate live Gemini check asked “Could the rider swing by tomorrow after work?” on a fresh test shipment. The evaluator proposed the correct date and evening slot. Independent read-back showed zero booking events before “yes” and one matching event after confirmation and response loss. These checks establish integration behavior for those examples only.

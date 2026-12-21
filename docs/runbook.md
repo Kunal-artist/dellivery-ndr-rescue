@@ -2,7 +2,7 @@
 
 ## Release gates
 
-The local simulator is suitable for rehearsal. Before judging, verify the [real contract](tms-contract.md) and obtain an HTTPS deployment with persistent storage. Never claim a successful integration based on the fixture transport. Keep the Git repository local until the submission repository is supplied.
+The [sandbox contract](tms-contract.md) has been exercised from the local service. Before judging, obtain an HTTPS deployment with persistent storage and repeat end-to-end checks on that deployment. Keep Git local until the submission repository is supplied.
 
 1. Build the repository-root Dockerfile using one application process. Railway configuration is in `railway.toml`. Mount a persistent volume at `/data`, use one replica and avoid overlapping workers during releases. The volume contains case history, opt-out records and the request budget. Confirm free credit, sleep policy and available storage in the account before deploying. The [Railway plan limits](https://docs.railway.com/pricing/plans) list a 0.5 GB free volume. Monitor its use. [Render Free](https://render.com/docs/free) discards local SQLite storage on restart and cannot attach a persistent disk. This build requires persistent storage.
 2. Generate a Fernet key using `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` in a trusted terminal. Save it as the service secret `DATA_KEY`. Use a separate long random `OPS_TOKEN` for operator login. Preserve both outside Git. Set `RESCUE_HOME=/data`. Keep request logging disabled in Uvicorn, the platform and error-reporting tools. Protect the storage key separately from backups.
@@ -15,8 +15,15 @@ The local simulator is suitable for rehearsal. Before judging, verify the [real 
 - Use one operator token for the competition desk. Live customer records require stronger individual operator identities, retention controls, audit access and a review of platform logs before rollout. Rotate the token by replacing its value and restarting. Customer links are bearer capabilities in the URL fragment. They expire after one day.
 - The customer chat is a browser inbox. A posted opening counts as contacted. Actual reach, payment and delivery need downstream evidence. Use the operator link icon to open the customer side. The operator can take over, send reviewed templates in the current language and return control. Operator free text and arbitrary manual TMS mutations are disabled.
 - Delivery dates use Asia/Kolkata. The provisional morning, afternoon and evening cutoffs are 12:00, 17:00 and 21:00 IST. The desk uses +30 minutes for a single reminder and +90 minutes for handoff, allowing at least 60 minutes after a delayed reminder. A customer reply or operator claim cancels the silence timer.
-- The classifier uses local example matching on an allowlisted vocabulary. Personal delivery fields stay inside the application and TMS. There is no Gemini request, external conversation logging or model-download step. The initial design's E5 model and per-brand configuration remain deferred.
 - The simulator keeps TMS effects in memory. SQLite persists the application's encrypted case journal across restarts. Use the lost-response and crash tests for deterministic recovery demonstrations.
+
+## Gemini
+
+Set `GEMINI_API_KEY` in the server secret manager. Leave it blank for local-only interpretation. Restart after changes. The same client serves the desk and evaluator. Use synthetic data for the competition. Review [Google's data-use terms](https://ai.google.dev/gemini-api/terms) before any customer rollout.
+
+- Address flows, numbers, email markers, common address terms and long input skip external inference. Only allowlisted words from the latest message survive. Unknown words and known customer, brand and address tokens are masked. Context includes language, pending flow and missing day or slot. No shipment, transcript, amount, key or identifier belongs in the prompt. The restricted vocabulary can lose meaning, especially in slang.
+- A valid response supplies only four enumerated fields. The workflow can ask questions, offer an action, show a locally sourced amount, explain a failed attempt or hand off. Only the local confirmation rules permit a delivery change. Check the timeline for the suggested intent or failure category. A configured key alone cannot prove model availability.
+- The app caps inference at eight calls per rolling minute per process with a two-second connect and five-second read timeout. It pauses for 60 seconds on 429 and common key or configuration errors. Project limits can be lower. Timeouts, invalid output and cooldowns fall back to local parsing, clarification and handoff. Avoid enabling request-body or HTTP-header tracing. Rotate an exposed key and restart.
 
 ## Recovery
 

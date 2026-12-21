@@ -2,7 +2,7 @@
 
 A five-day pilot to help customers fix failed COD deliveries in English, Hinglish, Hindi and Tamil, with a verifiable instruction for the courier and a human desk for exceptions.
 
-**Current status** — Local pilot with a working simulator, chat, desk, persistence, scheduler and opt-in evaluation routes. The [sandbox](https://d1koyi9gmfyw6w.cloudfront.net/) still failed DNS checks on 21 December 2026. The adapter's [wire format](docs/tms-contract.md) is provisional. Live integration and public deployment remain unverified.
+**Current status** — Local pilot with chat, an ops desk, persistence, a scheduler and optional Gemini interpretation. Both evaluator routes have been exercised locally against the [hosted sandbox](https://d2fx6o52qv8n2b.cloudfront.net/). [Live verification](docs/tms-contract.md) covers five outcomes and a lost booking response. Public deployment is pending.
 
 ## Run locally
 
@@ -16,7 +16,15 @@ npm.cmd --prefix web run build
 .\.venv\Scripts\python.exe -m uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8062 --no-access-log
 ```
 
-Open [the desk](http://127.0.0.1:8062/). No account or model key is needed for loopback simulation. Synthetic cases, a local encryption key and the SQLite databases live in the ignored `.local/` directory. Use a fresh `RESCUE_HOME` for a new demo. To configure the service, copy `.env.example` to `.env` and add `--env-file .env` to the server command.
+Open [the desk](http://127.0.0.1:8062/). No account or model key is needed for loopback simulation. Synthetic cases, a local encryption key and the SQLite databases live in the ignored `.local/` directory. Use a fresh `RESCUE_HOME` for a new demo.
+
+### Enable Gemini
+
+1. If the repository root has no `.env` file, copy `.env.example` to `.env`. Enter your key after `GEMINI_API_KEY=` in `.env`. Keep it out of Git, screenshots and the frontend. The default model is `gemini-3.1-flash-lite`.
+2. Restart with `.\.venv\Scripts\python.exe -m uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8062 --no-access-log --env-file .env`. The [health endpoint](http://127.0.0.1:8062/healthz) reports whether the key was loaded. It makes no billable request.
+3. Start an unreachable-customer case. Ask “How much do I owe the rider?” and then “Could the rider swing by tomorrow after work?” Check **Gemini interpretation** in the timeline. The chat should ask for confirmation of an evening slot on a valid delivery day. Sunday requests need a different date.
+
+Gemini receives selected delivery words and limited state for uncertain messages through [structured output](https://ai.google.dev/api/generate-content). The server validates its intent, day, slot and language. It supplies amounts from the shipment, renders reviewed replies locally and requires explicit consent. Address collection, identifiers, STOP and confirmations stay local. An unavailable key, timeout, quota limit or malformed response leaves the local workflow available. See [operating limits and privacy](docs/runbook.md#gemini).
 
 ### Try a delivery
 
@@ -44,7 +52,7 @@ $env:CHROME_CHANNEL='chrome'
 npm.cmd --prefix web run test:e2e
 ```
 
-The [evaluation report](docs/evaluation.md) separates local regression scores, simulated write effects and unverified live outcomes. See the [deployment and incident runbook](docs/runbook.md) before hosting.
+The [evaluation report](docs/evaluation.md) covers local regression and simulated write effects. See the [hosted TMS tests](docs/tms-contract.md) and [deployment and incident runbook](docs/runbook.md) before hosting.
 
 ## Project docs
 
