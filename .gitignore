@@ -1,0 +1,26 @@
+# Private pilot data, credentials and local state
+.local/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.log
+*.sqlite*
+*.zip
+ndr_events.jsonl
+sample_conversations.jsonl
+client_brief.md
+kickoff_transcript.md
+
+# Build and test output
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.coverage
+node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/
