@@ -67,7 +67,7 @@ All requests, including retries and PIN lookups, share a persisted rolling 60-se
 
 Default to an actionable queue sorted by uncertain writes, handoff requests and outreach deadline. Search AWB and filter by brand, failure, language, owner, status and age. Keep the transcript, proposed change and TMS result together. A chronological panel shows actor, timestamp, action, validation, confirmation version, attempts, receipt and handoffs. No raw request logs. Show who controls the conversation. Disable unsafe shortcuts and enforce all actions on the server.
 
-Use the same filtered cohort for each metric. Count distinct shipments, keep repeat NDRs in the timeline and expose denominators. Show contacted (first message sent), replied, resolved (verified re-attempt, address, prepaid or RTO), provisional rescued % (unique accepted recovery actions divided by eligible failed shipments), median resolution time and open age. Track opt-outs and polite closures separately. Link metric counts to their cases. Show a dash for zero denominators.
+Use the latest contacted case per AWB, then apply report filters. Keep previous attempts visible in Activity. Show contacted (first message sent), replied, resolved (verified re-attempt, address, prepaid or RTO), provisional rescue rate (unique verified recoveries divided by distinct contacted shipments), median resolution time and open age. Track opt-outs and polite closures separately. Show a dash for zero denominators. See the [desk regression guide](desk-checks.md) for precise definitions and limitations.
 
 ### Cost and rollout
 

@@ -55,6 +55,8 @@ $env:CHROME_CHANNEL='chrome'
 npm.cmd --prefix web run test:e2e
 ```
 
+The [desk regression guide](docs/desk-checks.md) explains message retries, reporting assumptions and the optional two-browser test with 2,000 synthetic shipments.
+
 The [evaluation report](docs/evaluation.md) covers local regression and simulated write effects. See the [hosted TMS tests](docs/tms-contract.md) and [deployment and incident runbook](docs/runbook.md) before hosting.
 
 ## Project docs

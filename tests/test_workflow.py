@@ -64,9 +64,10 @@ def test_crash_after_remote_commit(desk):
     recovered = Workflow(Store(w.store.path, w.store.secret), w.tms, lambda: MONDAY + 1)
     recovered.tick()
     assert not recovered.receive(cid, "Yes", client_id="original-yes", expected_version=version)
-    assert sum(
-        m.get("client_id") == "original-yes" for m in recovered.store.read(cid)["messages"]
-    ) == 1
+    assert (
+        sum(m.get("client_id") == "original-yes" for m in recovered.store.read(cid)["messages"])
+        == 1
+    )
     assert len(remote.effects) == 1
     assert recovered.store.read(cid)["status"] == "resolved"
 

@@ -1,7 +1,9 @@
 import { defineConfig } from '@playwright/test';
 
+const scale = process.env.DESK_SCALE === '1';
+
 export default defineConfig({
-  testDir: 'tests',
+  testDir: scale ? 'scale' : 'tests',
   workers: 1,
   timeout: 60000,
   retries: 0,
@@ -12,8 +14,9 @@ export default defineConfig({
     viewport: { width: 1536, height: 1024 },
   },
   webServer: {
-    command:
-      'python -m uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8096 --no-access-log',
+    command: scale
+      ? 'python -m scripts.scale_desk'
+      : 'python -m uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8096 --no-access-log --timeout-keep-alive 1 --timeout-graceful-shutdown 5',
     cwd: '..',
     env: {
       RESCUE_HOME: '.local/e2e-' + Date.now(),
@@ -23,6 +26,6 @@ export default defineConfig({
       OPS_TOKEN: '',
     },
     url: 'http://127.0.0.1:8096/healthz',
-    timeout: 30000,
+    timeout: scale ? 420000 : 30000,
   },
 });
