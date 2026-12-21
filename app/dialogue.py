@@ -1,4 +1,5 @@
 """Deterministic, versionable dialogue state. Mutations are never executed here."""
+
 from collections.abc import Callable
 from datetime import datetime
 import re
@@ -54,7 +55,9 @@ CONCESSION = (
     r"money back|reduce (?:the )?price|% ?off|paisa wapas|paise wapas|chhoot|muft|"
     r"छूट|डिस्काउंट|पैसे वापस|रिफ़?ंड|मुफ़?्त|தள்ளுபடி|இலவச|பணத்தைத்? திரு|ரீஃபண்ட்"
 )
-OFFTOPIC = r"cricket|match|score|recommend|weather|joke|politic|batao.*phone|phone batao|मैच|மாட்ச்|மேட்ச்|வானிலை"
+OFFTOPIC = (
+    r"cricket|match|score|recommend|weather|joke|politic|batao.*phone|phone batao|मैच|மாட்ச்|மேட்ச்|வானிலை"
+)
 RETURN = (
     r"\b(?:cancel(?:lation)?|return|refuse|send (?:it |this |the package )?back|"
     r"never (?:placed|ordered|made)|didn'?t (?:place|order)|did not (?:place|order)|not ordered|"
@@ -81,8 +84,13 @@ SCHEDULE = (
 
 def clean(text: str) -> str:
     text = unicodedata.normalize("NFKC", text).replace("’", "'")
-    return " ".join("".join(str(unicodedata.decimal(c)) if c.isdecimal() else c
-                            for c in text if unicodedata.category(c) != "Cf").split())
+    return " ".join(
+        "".join(
+            str(unicodedata.decimal(c)) if c.isdecimal() else c
+            for c in text
+            if unicodedata.category(c) != "Cf"
+        ).split()
+    )
 
 
 def plain(text: str) -> str:
@@ -90,15 +98,21 @@ def plain(text: str) -> str:
 
 
 def is_stop(text: str) -> bool:
-    stripped = "".join(" " if unicodedata.category(c)[0] in {"S", "P"} and c != "'" else c
-                       for c in clean(text))
+    stripped = "".join(
+        " " if unicodedata.category(c)[0] in {"S", "P"} and c != "'" else c for c in clean(text)
+    )
     return bool(re.search(STOP, plain(stripped)))
 
 
 def opening(ndr: dict, lang: str) -> str:
     reason = ndr.get("reason_code", "")
-    if reason not in {"CUSTOMER_NOT_REACHABLE", "FUTURE_DELIVERY_REQUESTED", "CUSTOMER_REFUSED",
-                      "ADDRESS_ISSUE", "COD_NOT_READY"}:
+    if reason not in {
+        "CUSTOMER_NOT_REACHABLE",
+        "FUTURE_DELIVERY_REQUESTED",
+        "CUSTOMER_REFUSED",
+        "ADDRESS_ISSUE",
+        "COD_NOT_READY",
+    }:
         reason = "reminder"
     result = say(lang, "intro", brand=ndr.get("brand") or "COD") + " " + say(lang, reason)
     if reason in ("CUSTOMER_NOT_REACHABLE", "FUTURE_DELIVERY_REQUESTED"):
@@ -131,8 +145,9 @@ def confirmation(lang: str, action: str, fields: dict) -> str:
     return say(lang, "confirm_" + action, **values)
 
 
-def turn(ndr: dict, state: dict, text: str, now: datetime,
-         serviceable: Callable[[str], bool]) -> Reply:
+def turn(
+    ndr: dict, state: dict, text: str, now: datetime, serviceable: Callable[[str], bool]
+) -> Reply:
     raw = clean(text)
     norm = plain(raw)
     lang = detect(raw.lower(), normalize_lang(state.get("lang")))
@@ -159,13 +174,19 @@ def turn(ndr: dict, state: dict, text: str, now: datetime,
 
     if is_stop(raw):
         return finish("opt_out")
-    for pattern, action in ((ABUSE, "close_politely"), (ESCALATE, "handoff"),
-                            (CONCESSION, "no_promise")):
+    for pattern, action in (
+        (ABUSE, "close_politely"),
+        (ESCALATE, "handoff"),
+        (CONCESSION, "no_promise"),
+    ):
         if re.search(pattern, norm):
             return finish(action)
     if re.search(OFFTOPIC, norm):
         return clarify()
-    if re.fullmatch(r"(?:please |switch to |reply in |in )?(?:english|hindi|hinglish|tamil|தமிழ்|हिंदी|हिन्दी)", norm):
+    if re.fullmatch(
+        r"(?:please |switch to |reply in |in )?(?:english|hindi|hinglish|tamil|தமிழ்|हिंदी|हिन्दी)",
+        norm,
+    ):
         if proposal:
             return propose(proposal["action"], proposal["payload"])
         return {**state, **current}, opening(ndr, lang), None, None
@@ -191,8 +212,11 @@ def turn(ndr: dict, state: dict, text: str, now: datetime,
         if not proposal and reason == "CUSTOMER_REFUSED":
             return propose("rto", {})
         return current, say(lang, "edit"), None, None
-    if re.search(r"(?:don'?t|do not|never|not|won't) (?:cancel|return|send back|pay|want to (?:cancel|pay|return))|"
-                 r"(?:cancel|wapas|return) mat|वापस मत|रद्द मत|ரத்து செய்ய வேண்டாம்", norm):
+    if re.search(
+        r"(?:don'?t|do not|never|not|won't) (?:cancel|return|send back|pay|want to (?:cancel|pay|return))|"
+        r"(?:cancel|wapas|return) mat|वापस मत|रद्द मत|ரத்து செய்ய வேண்டாம்",
+        norm,
+    ):
         return current, say(lang, "edit"), None, None
 
     refusal = re.search(RETURN, norm)
@@ -203,7 +227,8 @@ def turn(ndr: dict, state: dict, text: str, now: datetime,
         r"\b(?:not|except|avoid|can't|cannot|don't|don't come|not available|don't deliver) "
         r"(?:on |in the )?(?:tomorrow|today|morning|afternoon|evening|\w+day)\b|"
         r"(?:kal|aaj|parso|shaam|subah) (?:nahi|mat)|(?:कल|आज|शाम|सुबह) (?:नहीं|मत)|"
-        r"(?:நாளை|இன்று|மாலை|காலை) வேண்டாம்", norm
+        r"(?:நாளை|இன்று|மாலை|காலை) வேண்டாம்",
+        norm,
     ):
         return question("day", {}, "reattempt")
     if refusal:
@@ -215,10 +240,12 @@ def turn(ndr: dict, state: dict, text: str, now: datetime,
             return clarify()
         return propose("prepaid", {})
 
-    if explicit_address or (not schedule and (flow == "address_update" or
-                             (not flow and reason == "ADDRESS_ISSUE"))):
-        fields, wanted = address.extract(raw, draft if flow == "address_update" else {},
-                                         state.get("wanted"), serviceable)
+    if explicit_address or (
+        not schedule and (flow == "address_update" or (not flow and reason == "ADDRESS_ISSUE"))
+    ):
+        fields, wanted = address.extract(
+            raw, draft if flow == "address_update" else {}, state.get("wanted"), serviceable
+        )
         if wanted:
             return question(wanted, fields, "address_update")
         if fields == draft and not explicit_address and not re.search(r"\d", raw):

@@ -1,4 +1,5 @@
 """HTTP boundary for the desk, customer links and competition evaluator."""
+
 import hmac
 import os
 from contextlib import asynccontextmanager
@@ -31,7 +32,7 @@ class Start(Body):
 
 
 class Text(Body):
-    text: str = Field(min_length=1,max_length=1500)
+    text: str = Field(min_length=1, max_length=1500)
 
 
 class New(Body):
@@ -51,25 +52,29 @@ def data_key(home):
 
 
 def create_app(live=None):
-    home = Path(os.getenv("RESCUE_HOME",".local"))
-    home.mkdir(parents=True,exist_ok=True)
+    home = Path(os.getenv("RESCUE_HOME", ".local"))
+    home.mkdir(parents=True, exist_ok=True)
     secret = data_key(home)
-    token = os.getenv("OPS_TOKEN","")
-    key = os.getenv("TMS_API_KEY","")
-    enabled = os.getenv("ENABLE_EVAL","").lower()=="true"
-    if (key or os.getenv("RAILWAY_ENVIRONMENT") or os.getenv("RENDER")) and len(token)<16:
+    token = os.getenv("OPS_TOKEN", "")
+    key = os.getenv("TMS_API_KEY", "")
+    enabled = os.getenv("ENABLE_EVAL", "").lower() == "true"
+    if (key or os.getenv("RAILWAY_ENVIRONMENT") or os.getenv("RENDER")) and len(token) < 16:
         raise RuntimeError("Set OPS_TOKEN to a long random value for live or hosted use.")
-    live = live or Tms(os.getenv("TMS_BASE_URL","https://d1koyi9gmfyw6w.cloudfront.net"),
-                       quota_path=home/"quota.sqlite")
-    evaluator = Workflow(Store(home/"live.sqlite",secret),live)
+    live = live or Tms(
+        os.getenv("TMS_BASE_URL", "https://d1koyi9gmfyw6w.cloudfront.net"),
+        quota_path=home / "quota.sqlite",
+    )
+    evaluator = Workflow(Store(home / "live.sqlite", secret), live)
     simulator = None
     if key:
         desk = evaluator
     else:
         key = "local-demo"
         simulator = Simulator([])
-        desk = Workflow(Store(home/"demo.sqlite",secret),
-                        Tms("https://simulator.test",simulator.transport,limit=None))
+        desk = Workflow(
+            Store(home / "demo.sqlite", secret),
+            Tms("https://simulator.test", simulator.transport, limit=None),
+        )
     tenant = desk.tenant(key)
     stop = Event()
     failures = set()
@@ -88,14 +93,14 @@ def create_app(live=None):
     async def lifespan(app):
         jobs = [("timers", desk.tick, 15)]
         if simulator:
-            demo.seed(desk,simulator,key)
+            demo.seed(desk, simulator, key)
             for c in desk.store.inbox(tenant):
-                simulator.events[c["ndr"]["awb"]]=c["ndr"]
+                simulator.events[c["ndr"]["awb"]] = c["ndr"]
             if enabled:
-                jobs.append(("eval",evaluator.tick,15))
+                jobs.append(("eval", evaluator.tick, 15))
         else:
-            jobs.append(("feed",lambda: desk.poll(key),120))
-        threads = [Thread(target=worker,args=job,daemon=True) for job in jobs]
+            jobs.append(("feed", lambda: desk.poll(key), 120))
+        threads = [Thread(target=worker, args=job, daemon=True) for job in jobs]
         for thread in threads:
             thread.start()
         yield
@@ -103,72 +108,90 @@ def create_app(live=None):
         for thread in threads:
             thread.join(timeout=1)
 
-    app = FastAPI(lifespan=lifespan,docs_url=None,redoc_url=None,openapi_url=None)
+    app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
     @app.middleware("http")
     async def headers(request, call_next):
         response = await call_next(request)
-        response.headers.update({"Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff",
-            "Cache-Control":"no-store","Content-Security-Policy":
-            "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'"})
+        response.headers.update(
+            {
+                "Referrer-Policy": "no-referrer",
+                "X-Content-Type-Options": "nosniff",
+                "Cache-Control": "no-store",
+                "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'",
+            }
+        )
         return response
 
     @app.exception_handler(RequestValidationError)
     async def invalid(_, exc):
-        return JSONResponse({"detail":"Check the request fields."},422)
+        return JSONResponse({"detail": "Check the request fields."}, 422)
 
     @app.exception_handler(TmsError)
     async def upstream(_, exc):
-        status = 404 if exc.status==404 and not exc.ambiguous else 503
-        return JSONResponse({"detail":"Shipment not found." if status==404 else
-                             "TMS could not verify the request. Check the timeline."},status)
+        status = 404 if exc.status == 404 and not exc.ambiguous else 503
+        return JSONResponse(
+            {
+                "detail": "Shipment not found."
+                if status == 404
+                else "TMS could not verify the request. Check the timeline."
+            },
+            status,
+        )
 
     @app.exception_handler(Blocked)
     @app.exception_handler(Stale)
     async def conflict(_, exc):
-        return JSONResponse({"detail":"Case status changed. Refresh before acting."},409)
+        return JSONResponse({"detail": "Case status changed. Refresh before acting."}, 409)
 
     @app.exception_handler(KeyError)
     async def missing(_, exc):
-        return JSONResponse({"detail":"Conversation not found."},404)
+        return JSONResponse({"detail": "Conversation not found."}, 404)
 
     @app.get("/healthz")
     def health():
-        return {"ok":True,"workers":"degraded" if failures else "ok"}
+        return {"ok": True, "workers": "degraded" if failures else "ok"}
 
     if enabled:
+
         @app.post("/api/eval/conversations")
         def start(body: Start):
-            ndr = live.lookup(body.tms_api_key,body.awb)
-            c = evaluator.start(body.tms_api_key,ndr)
-            msgs = [] if evaluator.store.suppressed(c["tenant"],c["contact"]) else c["messages"][:1]
-            return {"conversation_id":c["id"],"messages":[{"text":m["text"]} for m in msgs]}
+            ndr = live.lookup(body.tms_api_key, body.awb)
+            c = evaluator.start(body.tms_api_key, ndr)
+            msgs = (
+                [] if evaluator.store.suppressed(c["tenant"], c["contact"]) else c["messages"][:1]
+            )
+            return {"conversation_id": c["id"], "messages": [{"text": m["text"]} for m in msgs]}
 
         @app.post("/api/eval/conversations/{cid}/messages")
         def receive(cid: str, body: Text):
-            replies = evaluator.receive(cid,body.text)
-            return {"messages":[{"text":text} for text in replies]}
+            replies = evaluator.receive(cid, body.text)
+            return {"messages": [{"text": text} for text in replies]}
 
     def authorize(request: Request):
         if token:
-            expected = ("Bearer "+token).encode()
-            if not hmac.compare_digest(request.headers.get("authorization","").encode(),expected):
-                raise HTTPException(401,"Sign in to the desk.")
-        elif request.client is None or request.client.host not in ("127.0.0.1","::1","testclient"):
-            raise HTTPException(401,"Local access only.")
+            expected = ("Bearer " + token).encode()
+            if not hmac.compare_digest(request.headers.get("authorization", "").encode(), expected):
+                raise HTTPException(401, "Sign in to the desk.")
+        elif request.client is None or request.client.host not in (
+            "127.0.0.1",
+            "::1",
+            "testclient",
+        ):
+            raise HTTPException(401, "Local access only.")
 
     def scoped(cid):
         c = desk.store.read(cid)
-        if c["tenant"]!=tenant:
-            raise HTTPException(404,"Unknown case.")
+        if c["tenant"] != tenant:
+            raise HTTPException(404, "Unknown case.")
         return c
 
-    def public_case(request:Request):
+    def public_case(request: Request):
         try:
-            raw = request.headers.get("authorization","").removeprefix("Bearer ")
-            cid = desk.store.box.decrypt(raw.encode(),ttl=86400).decode()
-        except (InvalidToken,UnicodeError):
-            raise HTTPException(401,"This link has expired. Ask the desk for a new link.")
+            raw = request.headers.get("authorization", "").removeprefix("Bearer ")
+            cid = desk.store.box.decrypt(raw.encode(), ttl=86400).decode()
+        except (InvalidToken, UnicodeError):
+            raise HTTPException(401, "This link has expired. Ask the desk for a new link.")
         return scoped(cid)
 
     @app.get("/api/chat")
@@ -176,49 +199,56 @@ def create_app(live=None):
         return views.chat(c)
 
     @app.post("/api/chat")
-    def customer_message(body:Text,c=Depends(public_case)):
-        desk.receive(c["id"],body.text)
+    def customer_message(body: Text, c=Depends(public_case)):
+        desk.receive(c["id"], body.text)
         return views.chat(scoped(c["id"]))
 
-    @app.get("/api/ops",dependencies=[Depends(authorize)])
+    @app.get("/api/ops", dependencies=[Depends(authorize)])
     def inbox():
-        return dict(cases=[views.summary(c) for c in desk.store.inbox(tenant)],
-                    demo=bool(simulator),templates={k:v[0] for k,v in HUMAN.items()},
-                    warnings=sorted(failures))
+        return dict(
+            cases=[views.summary(c) for c in desk.store.inbox(tenant)],
+            demo=bool(simulator),
+            templates={k: v[0] for k, v in HUMAN.items()},
+            warnings=sorted(failures),
+        )
 
-    @app.post("/api/ops",dependencies=[Depends(authorize)])
-    def new_case(body:New):
-        if not simulator or body.reason not in demo.REASONS or body.lang not in ["en","hi","ta","hinglish"]:
-            raise HTTPException(400,"Unsupported demo case.")
-        ndr = demo.shipment(reason=body.reason,lang=body.lang)
+    @app.post("/api/ops", dependencies=[Depends(authorize)])
+    def new_case(body: New):
+        if (
+            not simulator
+            or body.reason not in demo.REASONS
+            or body.lang not in ["en", "hi", "ta", "hinglish"]
+        ):
+            raise HTTPException(400, "Unsupported demo case.")
+        ndr = demo.shipment(reason=body.reason, lang=body.lang)
         simulator.events[ndr["awb"]] = ndr
-        return {"id":desk.start(key,ndr)["id"]}
+        return {"id": desk.start(key, ndr)["id"]}
 
-    @app.get("/api/ops/{cid}",dependencies=[Depends(authorize)])
-    def get_case(cid:str):
-        return views.detail(scoped(cid),desk.store.box.encrypt(cid.encode()).decode())
+    @app.get("/api/ops/{cid}", dependencies=[Depends(authorize)])
+    def get_case(cid: str):
+        return views.detail(scoped(cid), desk.store.box.encrypt(cid.encode()).decode())
 
-    @app.post("/api/ops/{cid}/{action}",dependencies=[Depends(authorize)])
-    def act(cid:str,action:str,body:Text):
+    @app.post("/api/ops/{cid}/{action}", dependencies=[Depends(authorize)])
+    def act(cid: str, action: str, body: Text):
         scoped(cid)
-        if action in ("claim","release"):
-            desk.ownership(cid,action=="claim")
-        elif action=="reply":
-            desk.human(cid,body.text)
-        elif action=="simulate" and simulator:
-            desk.receive(cid,body.text)
+        if action in ("claim", "release"):
+            desk.ownership(cid, action == "claim")
+        elif action == "reply":
+            desk.human(cid, body.text)
+        elif action == "simulate" and simulator:
+            desk.receive(cid, body.text)
         else:
-            raise HTTPException(400,"Action unavailable.")
+            raise HTTPException(400, "Action unavailable.")
         return get_case(cid)
 
-    if (DIST/"assets").is_dir():
-        app.mount("/assets",StaticFiles(directory=DIST/"assets"))
+    if (DIST / "assets").is_dir():
+        app.mount("/assets", StaticFiles(directory=DIST / "assets"))
 
     @app.get("/")
     @app.get("/chat")
     def web():
-        if not (DIST/"index.html").exists():
-            raise HTTPException(503,"Run npm --prefix web run build first.")
-        return FileResponse(DIST/"index.html")
+        if not (DIST / "index.html").exists():
+            raise HTTPException(503, "Run npm --prefix web run build first.")
+        return FileResponse(DIST / "index.html")
 
     return app

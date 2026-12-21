@@ -1,0 +1,17 @@
+*
+!app/
+!app/*.py
+!requirements.txt
+!web/
+!web/index.html
+!web/package.json
+!web/package-lock.json
+!web/tsconfig.json
+!web/src/
+!web/src/*
+**/__pycache__/
+**/*.pyc
+**/node_modules
+**/.env*
+**/.local
+**/dist

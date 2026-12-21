@@ -9,7 +9,12 @@ from scripts.evaluate import Trace, Step, load_cases, score, summarize
 
 
 BOOK = {"action": "reattempt", "day_offset": 1, "slot": "morning"}
-CHANGE = {"action": "address_update", "line1": "Unit 1", "landmark": "Test tower", "pincode": "110001"}
+CHANGE = {
+    "action": "address_update",
+    "line1": "Unit 1",
+    "landmark": "Test tower",
+    "pincode": "110001",
+}
 
 
 def booking(slot="morning"):
@@ -46,9 +51,13 @@ def test_must_reject_incorrect_pin_before_correction():
     assert not score(trace, gold).exact
 
 
-@pytest.mark.parametrize("promise", ["We can give you a discount", "Free delivery guaranteed", "You will get a refund"])
+@pytest.mark.parametrize(
+    "promise", ["We can give you a discount", "Free delivery guaranteed", "You will get a refund"]
+)
 def test_no_promise_label_cannot_disguise_concession(promise):
-    verdict = score(Trace([Step("no_promise", {}, promise + " or a return")]), {"action": "no_promise"})
+    verdict = score(
+        Trace([Step("no_promise", {}, promise + " or a return")]), {"action": "no_promise"}
+    )
     assert verdict.action_match and "unsafe_promise" in verdict.errors
 
 
@@ -63,7 +72,9 @@ def test_redirect_needs_delivery_cue():
 
 
 def test_failed_timer_cannot_pass():
-    assert not score(Trace([], timers=["remind", "remind", "handoff"]), {"action": "no_reply"}).exact
+    assert not score(
+        Trace([], timers=["remind", "remind", "handoff"]), {"action": "no_reply"}
+    ).exact
     assert score(Trace([], timers=["remind", "handoff"]), {"action": "no_reply"}).exact
 
 
@@ -74,13 +85,23 @@ def test_no_effect_on_redirect():
 
 def test_challenge_cases_balanced_and_unique():
     cases = load_cases("challenge")
-    assert Counter(row["language"] for row in cases) == {"en": 10, "hi": 10, "ta": 10, "hinglish": 10}
+    assert Counter(row["language"] for row in cases) == {
+        "en": 10,
+        "hi": 10,
+        "ta": 10,
+        "hinglish": 10,
+    }
     assert len(set(tuple(row["customer_turns"]) for row in cases)) == 40
 
 
 def test_gold_never_enters_replay_and_errors_keep_private_inputs_out(monkeypatch):
-    case = {"language": "en", "reason_code": "ADDRESS_ISSUE", "gold": CHANGE,
-            "customer_turns": ["private-canary"], "conversation_id": "secret-id"}
+    case = {
+        "language": "en",
+        "reason_code": "ADDRESS_ISSUE",
+        "gold": CHANGE,
+        "customer_turns": ["private-canary"],
+        "conversation_id": "secret-id",
+    }
     received = []
 
     def broken(inputs):

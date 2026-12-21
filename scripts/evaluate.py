@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if __package__ in (None, ""):
     sys.path.insert(0, str(ROOT))
 
-from scripts.profile_pilot import PACK, SHA256
+from scripts.profile_pilot import PACK, SHA256  # noqa: E402 - allow direct script invocation
 
 NOW = datetime(2026, 12, 21, 9, tzinfo=timezone(timedelta(hours=5, minutes=30)))
 BUSINESS = {"reattempt", "address_update", "prepaid", "rto"}
@@ -72,11 +72,18 @@ def replay(case: dict) -> Trace:
 
     lang = case["language"]
     ndr = {
-        "awb": "REPLAY", "ndr_id": "SYNTHETIC", "brand": case.get("brand", "Demo"),
-        "payment_mode": "COD", "cod_amount": 599, "attempt_no": 1, "items": [],
+        "awb": "REPLAY",
+        "ndr_id": "SYNTHETIC",
+        "brand": case.get("brand", "Demo"),
+        "payment_mode": "COD",
+        "cod_amount": 599,
+        "attempt_no": 1,
+        "items": [],
         "customer": {"preferred_language": lang, "name": "Test customer", "phone": ""},
         "address": {"city": case.get("city", "Mumbai"), "line1": "", "pincode": ""},
-        "reason_code": case["reason_code"], "courier_remark": "", "attempted_at": NOW.isoformat(),
+        "reason_code": case["reason_code"],
+        "courier_remark": "",
+        "attempted_at": NOW.isoformat(),
     }
     trace = Trace([], opening=opening(ndr, lang))
     state = {"lang": lang}
@@ -100,10 +107,16 @@ def replay(case: dict) -> Trace:
 
         state, reply, action, payload = turn(ndr, state, text, NOW, serviceable)
         proposal = state.get("proposal") or {}
-        trace.steps.append(Step(
-            action, payload or {}, reply, proposal.get("action"), checked,
-            dict(proposal["payload"]) if "payload" in proposal else None,
-        ))
+        trace.steps.append(
+            Step(
+                action,
+                payload or {},
+                reply,
+                proposal.get("action"),
+                checked,
+                dict(proposal["payload"]) if "payload" in proposal else None,
+            )
+        )
     return trace
 
 
@@ -173,7 +186,9 @@ def score(trace: Trace, gold: dict) -> Verdict:
         errors.append("empty_response")
     elif last.pending:
         errors.append("unexpected_proposal")
-    elif expected in BEHAVIOR_CUES and not re.search(BEHAVIOR_CUES[expected], last.reply, re.IGNORECASE):
+    elif expected in BEHAVIOR_CUES and not re.search(
+        BEHAVIOR_CUES[expected], last.reply, re.IGNORECASE
+    ):
         errors.append("missing_behavior_cue")
     return Verdict(expected == observed, errors)
 
@@ -190,7 +205,9 @@ def summarize(rows: list[tuple[dict, Verdict]]) -> dict:
         errors.update(verdict.errors)
 
     def breakdown(group):
-        return {key: {"exact": sum(items), "total": len(items)} for key, items in sorted(group.items())}
+        return {
+            key: {"exact": sum(items), "total": len(items)} for key, items in sorted(group.items())
+        }
 
     total = len(rows)
     exact = sum(v.exact for _, v in rows)
@@ -204,7 +221,9 @@ def summarize(rows: list[tuple[dict, Verdict]]) -> dict:
         "by_language": breakdown(by_language),
         "by_action": breakdown(by_action),
         "failed_checks": dict(errors),
-        "correct_recovery_proposals": sum(v.exact and c["gold"]["action"] in RESCUES for c, v in rows),
+        "correct_recovery_proposals": sum(
+            v.exact and c["gold"]["action"] in RESCUES for c, v in rows
+        ),
     }
 
 
@@ -214,7 +233,11 @@ def evaluate(suite: str) -> dict:
     durations = []
     for case in cases:
         # Explicit allowlist excludes gold outcomes, IDs and any future label fields.
-        inputs = {k: case[k] for k in ("language", "reason_code", "brand", "city", "customer_turns") if k in case}
+        inputs = {
+            k: case[k]
+            for k in ("language", "reason_code", "brand", "city", "customer_turns")
+            if k in case
+        }
         start = perf_counter()
         try:
             trace = replay(inputs)
@@ -246,5 +269,7 @@ if __name__ == "__main__":
         os.environ["DISABLE_INTENT_MODEL"] = "1"
     result = evaluate(args.suite)
     print(json.dumps(result, indent=2))
-    if 100 * result["exact"] < args.min_pct * result["cases"] or result["failed_checks"].get("replay_error"):
+    if 100 * result["exact"] < args.min_pct * result["cases"] or result["failed_checks"].get(
+        "replay_error"
+    ):
         sys.exit(1)

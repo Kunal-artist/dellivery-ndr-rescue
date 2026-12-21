@@ -1,4 +1,5 @@
 """Explicit local-only TMS transport. No network fallback in either direction."""
+
 import hashlib
 import json
 import re
@@ -34,17 +35,22 @@ class Simulator:
                 start = int(params.get("cursor", "0"))
                 end = start + min(50, int(params["limit"]))
                 rows = list(self.events.values())
-                return httpx.Response(200, json={
-                    "items": rows[start:end],
-                    "next_cursor": str(end) if end < len(rows) else None,
-                })
+                return httpx.Response(
+                    200,
+                    json={
+                        "items": rows[start:end],
+                        "next_cursor": str(end) if end < len(rows) else None,
+                    },
+                )
             if path.startswith("/v1/ndr/"):
                 event = self.events.get(path.split("/")[-1])
                 return httpx.Response(200, json=event) if event else httpx.Response(404)
             if path.startswith("/v1/pincodes/"):
                 return httpx.Response(200, json={"serviceable": self._served(path.split("/")[-1])})
 
-        match = re.fullmatch(r"/v1/shipments/([^/]+)/(reattempt|address_update|prepaid|rto|opt_out)", path)
+        match = re.fullmatch(
+            r"/v1/shipments/([^/]+)/(reattempt|address_update|prepaid|rto|opt_out)", path
+        )
         if request.method != "POST" or not match:
             return httpx.Response(404)
         awb, action = match.groups()
@@ -64,7 +70,12 @@ class Simulator:
                 return httpx.Response(200, json=receipt)
             if action == "address_update" and not self._served(str(payload.get("pincode", ""))):
                 return httpx.Response(422)
-            receipt = {"awb": awb, "action": action, "status": "applied", "receipt_id": uuid.uuid4().hex}
+            receipt = {
+                "awb": awb,
+                "action": action,
+                "status": "applied",
+                "receipt_id": uuid.uuid4().hex,
+            }
             self.effects.append(effect)
             self._receipts[key] = (effect, receipt)
             if self.drop_next:

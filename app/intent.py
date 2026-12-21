@@ -3,6 +3,7 @@
 No service calls, conversation history, phone numbers, or address turns. The model
 can suggest a flow or escalate. It cannot confirm a proposal or trigger a write.
 """
+
 import math
 import os
 import re
@@ -11,27 +12,43 @@ from collections import Counter
 
 EXAMPLES = {
     "reattempt": (
-        "try delivering again", "redeliver my package", "pick a different time",
-        "bring the courier back later", "choose another delivery day", "dobara bhejo",
-        "phir se aana", "बाद में आइए", "फिर से भेजें", "மீண்டும் வரவும்",
+        "try delivering again",
+        "redeliver my package",
+        "pick a different time",
+        "bring the courier back later",
+        "choose another delivery day",
+        "dobara bhejo",
+        "phir se aana",
+        "बाद में आइए",
+        "फिर से भेजें",
+        "மீண்டும் வரவும்",
     ),
     "prepaid": (
-        "share a link to make payment", "switch to digital payment",
-        "how to pay by card", "can I settle the amount electronically",
-        "paisa online bhejunga", "पैसे ऑनलाइन दूंगा", "இணைப்பு மூலம் பணம் செலுத்த",
+        "share a link to make payment",
+        "switch to digital payment",
+        "how to pay by card",
+        "can I settle the amount electronically",
+        "paisa online bhejunga",
+        "पैसे ऑनलाइन दूंगा",
+        "இணைப்பு மூலம் பணம் செலுத்த",
     ),
     "handoff": (
-        "transfer me to customer care", "connect me to helpdesk", "somebody please call",
-        "human customer service", "mujhe kisi se baat karni", "किसी से बात कराएं", "உதவி தேவை",
+        "transfer me to customer care",
+        "connect me to helpdesk",
+        "somebody please call",
+        "human customer service",
+        "mujhe kisi se baat karni",
+        "किसी से बात कराएं",
+        "உதவி தேவை",
     ),
 }
 
 
 def vector(text):
     padded = f" {text} "
-    grams = Counter(padded[i:i+k] for k in (3, 4) for i in range(len(padded)-k+1))
-    norm = math.sqrt(sum(n*n for n in grams.values())) or 1
-    return {key: value/norm for key, value in grams.items()}
+    grams = Counter(padded[i : i + k] for k in (3, 4) for i in range(len(padded) - k + 1))
+    norm = math.sqrt(sum(n * n for n in grams.values())) or 1
+    return {key: value / norm for key, value in grams.items()}
 
 
 INDEX = {label: [vector(s) for s in examples] for label, examples in EXAMPLES.items()}

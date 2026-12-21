@@ -23,8 +23,13 @@ class Clock:
 
 def client(handler, clock=None, **options):
     clock = clock or Clock()
-    return Tms(URL, transport=httpx.MockTransport(handler), clock=lambda: clock.now,
-               sleep=clock.sleep, **options)
+    return Tms(
+        URL,
+        transport=httpx.MockTransport(handler),
+        clock=lambda: clock.now,
+        sleep=clock.sleep,
+        **options,
+    )
 
 
 def test_scan_dedup_and_budget():
@@ -38,8 +43,9 @@ def test_scan_dedup_and_budget():
         if len(calls) == 2:
             return httpx.Response(500)
         start = int(request.url.params.get("cursor", "0"))
-        rows = [dict(NDR, awb=f"AWB{i}", ndr_id=str(i))
-                for i in range(max(0, start - 1), start + 50)]
+        rows = [
+            dict(NDR, awb=f"AWB{i}", ndr_id=str(i)) for i in range(max(0, start - 1), start + 50)
+        ]
         cursor = start + 50 if start + 50 < 2000 else None
         return httpx.Response(200, json={"items": rows, "next_cursor": cursor})
 
@@ -53,7 +59,10 @@ def test_scan_dedup_and_budget():
 def test_quota_persists_per_key(tmp_path):
     clock = Clock()
     path = tmp_path / "quota.db"
-    handler = lambda _: httpx.Response(200, json=NDR)
+
+    def handler(_):
+        return httpx.Response(200, json=NDR)
+
     first = client(handler, clock, quota_path=path)
     for _ in range(30):
         first.lookup("secret1", NDR["awb"])
@@ -76,7 +85,9 @@ def test_lost_response_retry_and_replay():
     receipt = tms.apply(*args, on_attempt=attempts.append)
     assert attempts == [1, 2] and receipt["status"] == "applied"
     with ThreadPoolExecutor(4) as workers:
-        assert all(result == receipt for result in workers.map(lambda _: tms.apply(*args), range(4)))
+        assert all(
+            result == receipt for result in workers.map(lambda _: tms.apply(*args), range(4))
+        )
     assert len(sim.effects) == 1
     with pytest.raises(TmsError) as conflict:
         tms.apply("tenant", NDR["awb"], "reattempt", dict(SLOT, slot="evening"), "unique")
@@ -85,8 +96,9 @@ def test_lost_response_retry_and_replay():
     assert len(sim.effects) == 2
 
 
-@pytest.mark.parametrize("status,count,ambiguous", [(403, 1, False), (422, 1, False),
-                                                    (503, 4, True), (429, 4, False)])
+@pytest.mark.parametrize(
+    "status,count,ambiguous", [(403, 1, False), (422, 1, False), (503, 4, True), (429, 4, False)]
+)
 def test_error_policy(status, count, ambiguous, caplog):
     caplog.set_level(logging.DEBUG)
     requests = []

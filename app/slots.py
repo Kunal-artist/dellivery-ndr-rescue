@@ -1,11 +1,15 @@
 """Resolve future dates using the conversation's injected local clock."""
+
 import re
 from datetime import date, datetime, timedelta
 
 DAYS = (
-    r"mon(?:day)?|somvar|सोमवार|திங்கள்", r"tue(?:sday)?|mangalvar|मंगलवार|செவ்வாய்",
-    r"wed(?:nesday)?|budhvar|बुधवार|புதன்", r"thu(?:rsday)?|guruwar|गुरुवार|வியாழன்",
-    r"fri(?:day)?|shukravar|शुक्रवार|வெள்ளி", r"sat(?:urday)?|shanivar|शनिवार|சனிக்கிழமை",
+    r"mon(?:day)?|somvar|सोमवार|திங்கள்",
+    r"tue(?:sday)?|mangalvar|मंगलवार|செவ்வாய்",
+    r"wed(?:nesday)?|budhvar|बुधवार|புதன்",
+    r"thu(?:rsday)?|guruwar|गुरुवार|வியாழன்",
+    r"fri(?:day)?|shukravar|शुक्रवार|வெள்ளி",
+    r"sat(?:urday)?|shanivar|शनिवार|சனிக்கிழமை",
     r"sun(?:day)?|ravivar|रविवार|ஞாயிறு",
 )
 SLOTS = {
@@ -28,8 +32,7 @@ def token(pattern):
 def parse(text: str, now: datetime) -> dict:
     today = now.date()
     dates, slots = set(), set()
-    for pattern, fmt in [(r"\d{4}-\d\d?-\d\d?", "%Y-%m-%d"),
-                         (r"\d\d?/\d\d?/\d{4}", "%d/%m/%Y")]:
+    for pattern, fmt in [(r"\d{4}-\d\d?-\d\d?", "%Y-%m-%d"), (r"\d\d?/\d\d?/\d{4}", "%d/%m/%Y")]:
         for part in re.findall(token(pattern), text):
             try:
                 dates.add(datetime.strptime(part, fmt).date())

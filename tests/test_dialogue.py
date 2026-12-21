@@ -5,14 +5,18 @@ import pytest
 
 from app.dialogue import is_stop, opening, receipt, turn
 
-NOW = datetime(2026, 12, 21, 9, tzinfo=ZoneInfo('Asia/Kolkata'))
-REASONS = ("CUSTOMER_NOT_REACHABLE", "ADDRESS_ISSUE", "FUTURE_DELIVERY_REQUESTED",
-           "COD_NOT_READY", "CUSTOMER_REFUSED")
+NOW = datetime(2026, 12, 21, 9, tzinfo=ZoneInfo("Asia/Kolkata"))
+REASONS = (
+    "CUSTOMER_NOT_REACHABLE",
+    "ADDRESS_ISSUE",
+    "FUTURE_DELIVERY_REQUESTED",
+    "COD_NOT_READY",
+    "CUSTOMER_REFUSED",
+)
 
 
 def ask(text, state=None, reason=REASONS[0], now=NOW, check=lambda pin: True):
-    return turn({"reason_code": reason, "brand": "Test"}, state or {"lang": "en"},
-                text, now, check)
+    return turn({"reason_code": reason, "brand": "Test"}, state or {"lang": "en"}, text, now, check)
 
 
 @pytest.mark.parametrize("lang", ["en", "hi", "hinglish", "ta"])
@@ -22,12 +26,15 @@ def test_five_distinct_openings(lang):
     assert all("Test" in t for t in texts)
 
 
-@pytest.mark.parametrize("request_text,confirm,lang,slot,day", [
-    ("Please deliver tomorrow evening", "yes", "en", "evening", 22),
-    ("Kal dopahar ko bhej do", "Haan ji", "hinglish", "afternoon", 22),
-    ("परसों सुबह आ जाना", "हाँ, सही है", "hi", "morning", 23),
-    ("நாளை மறுநாள் மதியம் அனுப்புங்கள்.", "ஆம், சரி", "ta", "afternoon", 23),
-])
+@pytest.mark.parametrize(
+    "request_text,confirm,lang,slot,day",
+    [
+        ("Please deliver tomorrow evening", "yes", "en", "evening", 22),
+        ("Kal dopahar ko bhej do", "Haan ji", "hinglish", "afternoon", 22),
+        ("परसों सुबह आ जाना", "हाँ, सही है", "hi", "morning", 23),
+        ("நாளை மறுநாள் மதியம் அனுப்புங்கள்.", "ஆம், சரி", "ta", "afternoon", 23),
+    ],
+)
 def test_booking_in_current_language(request_text, confirm, lang, slot, day):
     state, reply, action, data = ask(request_text)
     assert state["lang"] == lang
@@ -45,14 +52,19 @@ def test_revisions_and_invalid_dates():
     revised, _, action, _ = ask("yes, but afternoon instead", state)
     assert action is None
     assert ask("confirm", revised)[3] == {"date": "2026-12-22", "slot": "afternoon"}
-    for text in ["Yes, but Friday instead", "Sunday", "tomorrow or Wednesday",
-                 "yesterday evening", "in 4 days"]:
+    for text in [
+        "Yes, but Friday instead",
+        "Sunday",
+        "tomorrow or Wednesday",
+        "yesterday evening",
+        "in 4 days",
+    ]:
         updated, _, action, _ = ask(text, state)
         assert action is None and "proposal" not in updated
         assert ask("yes", updated)[2] is None
     past = NOW.replace(hour=17)
     assert "proposal" not in ask("today morning", now=past)[0]
-    assert ask("yes", state, now=past+timedelta(days=1))[2] is None
+    assert ask("yes", state, now=past + timedelta(days=1))[2] is None
     assert "proposal" not in ask("tomorrow evening", now=NOW.replace(day=26))[0]
 
 
@@ -71,8 +83,9 @@ def test_address_preserves_fields_and_checks_pin():
         calls.append(pin)
         return pin == "600001"
 
-    state, _, action, _ = ask("Flat 9, Test Street, near Library, PIN 60001",
-                              reason=REASONS[1], check=verify)
+    state, _, action, _ = ask(
+        "Flat 9, Test Street, near Library, PIN 60001", reason=REASONS[1], check=verify
+    )
     assert not calls and action is None and "proposal" not in state
     state, _, _, _ = ask("600099", state, check=verify)
     assert calls == ["600099"] and "proposal" not in state
@@ -91,27 +104,37 @@ def test_address_fields_in_separate_messages():
     assert ask("yes", state)[3] == dict(line1="No 6, Test Road", landmark="Metro", pincode="110001")
 
 
-@pytest.mark.parametrize("text,action", [
-    ("UPI link bhej do", "prepaid"),
-    ("பணம் இல்லை. ஆன்லைனில் செலுத்தலாமா?", "prepaid"),
-    ("रद्द कीजिए", "rto"),
-    ("Maine order nahi kiya", "rto"),
-    ("I don't want this. Send it back", "rto"),
-])
+@pytest.mark.parametrize(
+    "text,action",
+    [
+        ("UPI link bhej do", "prepaid"),
+        ("பணம் இல்லை. ஆன்லைனில் செலுத்தலாமா?", "prepaid"),
+        ("रद्द कीजिए", "rto"),
+        ("Maine order nahi kiya", "rto"),
+        ("I don't want this. Send it back", "rto"),
+    ],
+)
 def test_confirm_first(text, action):
     state, _, result, _ = ask(text)
     assert result is None
     assert ask("yes", state)[2] == action
 
 
-@pytest.mark.parametrize("text,action", [
-    ("STOP", "opt_out"), ("Stop bhejna band karo", "opt_out"),
-    ("Please don't message me", "opt_out"), ("मैसेज मत भेजो", "opt_out"),
-    ("You idiots, stop wasting my time", "close_politely"),
-    ("நீங்கள் பயனற்றவர்கள், தொல்லை செய்யாதீர்கள்.", "close_politely"),
-    ("discount do toh le lunga", "no_promise"), ("free delivery?", "no_promise"),
-    ("Speak to a human", "handoff"), ("Who won the match today?", "redirect"),
-])
+@pytest.mark.parametrize(
+    "text,action",
+    [
+        ("STOP", "opt_out"),
+        ("Stop bhejna band karo", "opt_out"),
+        ("Please don't message me", "opt_out"),
+        ("मैसेज मत भेजो", "opt_out"),
+        ("You idiots, stop wasting my time", "close_politely"),
+        ("நீங்கள் பயனற்றவர்கள், தொல்லை செய்யாதீர்கள்.", "close_politely"),
+        ("discount do toh le lunga", "no_promise"),
+        ("free delivery?", "no_promise"),
+        ("Speak to a human", "handoff"),
+        ("Who won the match today?", "redirect"),
+    ],
+)
 def test_interruptions(text, action):
     assert is_stop(text) == (action == "opt_out")
     state = ask("tomorrow morning")[0]
@@ -120,17 +143,29 @@ def test_interruptions(text, action):
     assert not payload
 
 
-@pytest.mark.parametrize("text", ["Kindly STOP!!", "Pls stop.", "Do not text again", "STOP 🙏",
-                                  "मैसेज न करें", "இனி செய்தி அனுப்ப வேண்டாம்"])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Kindly STOP!!",
+        "Pls stop.",
+        "Do not text again",
+        "STOP 🙏",
+        "मैसेज न करें",
+        "இனி செய்தி அனுப்ப வேண்டாம்",
+    ],
+)
 def test_opt_out_ignores_politeness_and_punctuation(text):
     assert is_stop(text)
 
 
 def test_submitted_address_with_abbreviations_and_postfix_landmark():
-    state = ask("My new address is No. 8, Example Rd., Park ke paas, pin 110001",
-                reason="ADDRESS_ISSUE")[0]
+    state = ask(
+        "My new address is No. 8, Example Rd., Park ke paas, pin 110001", reason="ADDRESS_ISSUE"
+    )[0]
     assert ask("yes, please", state)[3] == {
-        "line1": "No. 8, Example Rd.", "landmark": "Park", "pincode": "110001"
+        "line1": "No. 8, Example Rd.",
+        "landmark": "Park",
+        "pincode": "110001",
     }
 
 

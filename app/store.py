@@ -1,4 +1,5 @@
 """Encrypted case snapshots. A confirmation and its operation commit together."""
+
 import hashlib
 import hmac
 import json
@@ -52,18 +53,30 @@ class Store:
         data = self.seal(dict(case, version=version + 1))
         with self.connect() as db:
             if version == 0:
-                result = db.execute("INSERT INTO cases VALUES(?,?,?,?,?,?,1,?) ON CONFLICT DO NOTHING",
-                           (case["id"], case["tenant"], self.digest(case["ndr_id"]),
-                            case["contact"], case["status"], case["updated"], data))
+                result = db.execute(
+                    "INSERT INTO cases VALUES(?,?,?,?,?,?,1,?) ON CONFLICT DO NOTHING",
+                    (
+                        case["id"],
+                        case["tenant"],
+                        self.digest(case["ndr_id"]),
+                        case["contact"],
+                        case["status"],
+                        case["updated"],
+                        data,
+                    ),
+                )
             else:
-                result = db.execute("""UPDATE cases SET status=?, updated=?, data=?, version=version+1
+                result = db.execute(
+                    """UPDATE cases SET status=?, updated=?, data=?, version=version+1
                                         WHERE id=? AND version=?""",
-                                    (case["status"], case["updated"], data, case["id"], version))
+                    (case["status"], case["updated"], data, case["id"], version),
+                )
             if not result.rowcount:
                 raise Stale()
             if suppress:
-                db.execute("INSERT OR IGNORE INTO stops VALUES (?,?)",
-                           (case["tenant"], case["contact"]))
+                db.execute(
+                    "INSERT OR IGNORE INTO stops VALUES (?,?)", (case["tenant"], case["contact"])
+                )
         case["version"] += 1
 
     def read(self, cid):
@@ -75,31 +88,41 @@ class Store:
 
     def find(self, tenant, ndr_id):
         with self.connect() as db:
-            row = db.execute("SELECT id FROM cases WHERE tenant=? AND ndr_id=?",
-                             (tenant, self.digest(ndr_id))).fetchone()
+            row = db.execute(
+                "SELECT id FROM cases WHERE tenant=? AND ndr_id=?", (tenant, self.digest(ndr_id))
+            ).fetchone()
             return row[0] if row else None
 
     def suppressed(self, tenant, contact):
         with self.connect() as db:
-            return bool(db.execute("SELECT 1 FROM stops WHERE tenant=? AND contact=?",
-                                   (tenant, contact)).fetchone())
+            return bool(
+                db.execute(
+                    "SELECT 1 FROM stops WHERE tenant=? AND contact=?", (tenant, contact)
+                ).fetchone()
+            )
 
     def inbox(self, tenant):
         with self.connect() as db:
-            rows = db.execute("SELECT data FROM cases WHERE tenant=? ORDER BY updated DESC",
-                              (tenant,)).fetchall()
+            rows = db.execute(
+                "SELECT data FROM cases WHERE tenant=? ORDER BY updated DESC", (tenant,)
+            ).fetchall()
         return [json.loads(self.box.decrypt(row[0])) for row in rows]
 
     def jobs(self, now):
         with self.connect() as db:
-            return db.execute("""SELECT id,tenant FROM cases WHERE
+            return db.execute(
+                """SELECT id,tenant FROM cases WHERE
                 status IN ('pending','uncertain','stopping') OR
-                (status='active' AND updated <= ?) ORDER BY updated""", (now - 1800,)).fetchall()
+                (status='active' AND updated <= ?) ORDER BY updated""",
+                (now - 1800,),
+            ).fetchall()
 
     def checkpoint(self, tenant, *cursor):
         with self.connect() as db:
             if cursor:
-                db.execute("INSERT OR REPLACE INTO checkpoints VALUES (?,?)",
-                           (tenant, self.seal(cursor[0])))
+                db.execute(
+                    "INSERT OR REPLACE INTO checkpoints VALUES (?,?)",
+                    (tenant, self.seal(cursor[0])),
+                )
             row = db.execute("SELECT data FROM checkpoints WHERE tenant=?", (tenant,)).fetchone()
             return json.loads(self.box.decrypt(row[0])) if row else None

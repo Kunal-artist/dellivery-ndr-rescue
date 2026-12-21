@@ -1,4 +1,5 @@
 """Synchronous TMS boundary. Paths and response shapes are provisional until live verification."""
+
 from __future__ import annotations
 
 import hashlib
@@ -57,16 +58,21 @@ class _Budget:
 
     def delay(self, tenant, seconds):
         with self.lock, self.db:
-            self.db.execute("""
+            self.db.execute(
+                """
                 INSERT INTO tms_pause VALUES(?,?)
                 ON CONFLICT(tenant) DO UPDATE SET until_ts=max(until_ts,excluded.until_ts)
-            """, (tenant, self.clock() + seconds))
+            """,
+                (tenant, self.clock() + seconds),
+            )
 
     def _reserve(self, tenant, background):
         with self.lock, self.db:
             now = self.clock()
             self.db.execute("DELETE FROM tms_pause WHERE until_ts<=?", (now,))
-            pause = self.db.execute("SELECT until_ts FROM tms_pause WHERE tenant=?", (tenant,)).fetchone()
+            pause = self.db.execute(
+                "SELECT until_ts FROM tms_pause WHERE tenant=?", (tenant,)
+            ).fetchone()
             if pause:
                 return pause[0] - now
             if not self.limit:
@@ -147,8 +153,11 @@ class Tms:
         self.auth_header, self.auth_prefix = auth_header, auth_prefix
         self.clock, self.sleep = clock, sleep
         self.client = httpx.Client(
-            base_url=url, transport=transport, follow_redirects=False,
-            timeout=httpx.Timeout(5, connect=2), trust_env=False,
+            base_url=url,
+            transport=transport,
+            follow_redirects=False,
+            timeout=httpx.Timeout(5, connect=2),
+            trust_env=False,
         )
         self.budget = _Budget(quota_path, limit, clock, sleep)
 
@@ -157,8 +166,15 @@ class Tms:
         self.budget.db.close()
 
     def _request(
-        self, key, route, *, params=None, fields=None, payload=None,
-        idempotency_key=None, on_attempt=None,
+        self,
+        key,
+        route,
+        *,
+        params=None,
+        fields=None,
+        payload=None,
+        idempotency_key=None,
+        on_attempt=None,
     ):
         if not isinstance(key, str) or not re.fullmatch(r"[!-~]{1,1024}", key):
             raise TmsError("Invalid API key", 401)
@@ -170,7 +186,9 @@ class Tms:
         headers = {self.auth_header: self.auth_prefix + key}
         body = None
         if write:
-            if not isinstance(idempotency_key, str) or not re.fullmatch(r"[!-~]{1,255}", idempotency_key):
+            if not isinstance(idempotency_key, str) or not re.fullmatch(
+                r"[!-~]{1,255}", idempotency_key
+            ):
                 raise TmsError("Idempotency key required", 400)
             headers.update({"Idempotency-Key": idempotency_key, "Content-Type": "application/json"})
             body = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
@@ -186,7 +204,11 @@ class Tms:
             scope = _private.set(True)
             try:
                 request = self.client.build_request(
-                    "POST" if write else "GET", path, params=params, headers=headers, content=body,
+                    "POST" if write else "GET",
+                    path,
+                    params=params,
+                    headers=headers,
+                    content=body,
                 )
                 # Reuse sockets across tenants without carrying any server-set session.
                 request.headers.pop("Cookie", None)
@@ -208,11 +230,15 @@ class Tms:
 
             retryable = status in (408, 429) or status >= 500
             ambiguous |= write and (status in (408, 409) or status >= 500)
-            wait = _retry_seconds(response.headers.get("Retry-After"), self.clock()) if response else 0
+            wait = (
+                _retry_seconds(response.headers.get("Retry-After"), self.clock()) if response else 0
+            )
             if retryable and wait:
                 self.budget.delay(tenant, wait)
             if not retryable or attempt == 4 or wait > 60:
-                raise TmsError("TMS request failed", status, retryable=retryable, ambiguous=ambiguous)
+                raise TmsError(
+                    "TMS request failed", status, retryable=retryable, ambiguous=ambiguous
+                )
             self.sleep(random.uniform(0, min(4, 0.25 * 2 ** (attempt - 1))))
 
     def lookup(self, key: str, awb: str) -> dict:
@@ -257,18 +283,31 @@ class Tms:
         return result["serviceable"]
 
     def apply(
-        self, key: str, awb: str, action: str, payload: dict, idempotency_key: str,
+        self,
+        key: str,
+        awb: str,
+        action: str,
+        payload: dict,
+        idempotency_key: str,
         on_attempt: Callable[[int], None] | None = None,
     ) -> dict:
         if action not in ACTIONS:
             raise TmsError("Unsupported action", 400)
         result = self._request(
-            key, "apply", fields={"awb": _segment(awb), "action": action},
-            payload=payload, idempotency_key=idempotency_key, on_attempt=on_attempt,
+            key,
+            "apply",
+            fields={"awb": _segment(awb), "action": action},
+            payload=payload,
+            idempotency_key=idempotency_key,
+            on_attempt=on_attempt,
         )
-        if (result.get("status") != "applied" or result.get("action") != action
-                or result.get("awb", awb) != awb or not isinstance(result.get("receipt_id"), str)
-                or not result["receipt_id"]):
+        if (
+            result.get("status") != "applied"
+            or result.get("action") != action
+            or result.get("awb", awb) != awb
+            or not isinstance(result.get("receipt_id"), str)
+            or not result["receipt_id"]
+        ):
             raise TmsError("Unverified TMS receipt", ambiguous=True)
         fingerprint = hashlib.sha256(result["receipt_id"].encode()).hexdigest()[:16]
         return {"status": "applied", "action": action, "receipt_id": fingerprint}

@@ -11,6 +11,12 @@ python scripts/evaluate.py --suite pilot --disable-model
 
 The CLI prints aggregate JSON. A threshold miss or replay error fails the command. The 95% threshold is a team goal. Running with `--disable-model` requests the rule-only path for a paired comparison.
 
+## Current local results on 21 December 2026
+
+The final dialogue regression run matched 300/300 pilot outcomes and 40/40 challenge outcomes. The team inspected failure cases while developing both sets. These results measure regression coverage. They cannot predict a hidden-test score or operational rescue rate. The challenge also passes with the optional local classifier disabled. See the separate paraphrase and ambiguity tests for the classifier's role.
+
+The integration replay in `tests/test_pilot_pipeline.py` uses all 300 cases with the actual workflow, SQLite, HTTP client and a simulated TMS. It drops the first successful response for every mutation. Each of 224 intended operations was verified after two attempts with exactly one effect. The total includes 97 bookings, 55 corrected addresses, 31 prepaid switches, 26 returns and 15 opt-outs. All 21 silent customers received one reminder followed by desk handoff. The replay injects a frozen clock and skips quota sleeps. A separate rolling-window test checks pagination, 429 and 500 handling.
+
 ## Initial baseline on 21 December 2026
 
 These are the first local integration results before follow-up fixes. Re-run the commands above for the current checkout.

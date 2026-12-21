@@ -1,4 +1,5 @@
 """One owner per contact. Never hold a SQLite transaction across a transport call."""
+
 import secrets
 import threading
 import time
@@ -12,17 +13,38 @@ from .tms import Tms, TmsError
 
 IST = ZoneInfo("Asia/Kolkata")
 WRITES = {"reattempt", "prepaid", "rto", "address_update"}
-LABELS = {"reattempt": "Delivery rescheduled", "prepaid": "Prepaid requested",
-          "rto": "Return confirmed", "address_update": "Address updated", "opt_out": "Opted out"}
+LABELS = {
+    "reattempt": "Delivery rescheduled",
+    "prepaid": "Prepaid requested",
+    "rto": "Return confirmed",
+    "address_update": "Address updated",
+    "opt_out": "Opted out",
+}
 HUMAN = {
-    "checking": ("I’m checking your delivery with the courier.", "Main courier se delivery check kar raha hoon.",
-                 "मैं कूरियर से डिलीवरी की जानकारी ले रहा हूँ।", "உங்கள் டெலிவரி குறித்து விசாரிக்கிறேன்."),
-    "clarify": ("Could you clarify what you’d like to change?", "Aap kya badalna chahte hain?",
-                "आप क्या बदलना चाहते हैं?", "எதை மாற்ற விரும்புகிறீர்கள்?"),
-    "slot": ("Which day and time work for delivery?", "Kis din aur kis time delivery chahiye?",
-             "डिलीवरी किस दिन और किस समय चाहिए?", "எந்த நாள், எந்த நேரம் வசதியாக இருக்கும்?"),
-    "landmark": ("Please share a nearby landmark.", "Paas ka landmark bataiye.",
-                 "कृपया पास का कोई लैंडमार्क बताएं।", "அருகிலுள்ள அடையாளத்தைச் சொல்லுங்கள்."),
+    "checking": (
+        "I’m checking your delivery with the courier.",
+        "Main courier se delivery check kar raha hoon.",
+        "मैं कूरियर से डिलीवरी की जानकारी ले रहा हूँ।",
+        "உங்கள் டெலிவரி குறித்து விசாரிக்கிறேன்.",
+    ),
+    "clarify": (
+        "Could you clarify what you’d like to change?",
+        "Aap kya badalna chahte hain?",
+        "आप क्या बदलना चाहते हैं?",
+        "எதை மாற்ற விரும்புகிறீர்கள்?",
+    ),
+    "slot": (
+        "Which day and time work for delivery?",
+        "Kis din aur kis time delivery chahiye?",
+        "डिलीवरी किस दिन और किस समय चाहिए?",
+        "எந்த நாள், எந்த நேரம் வசதியாக இருக்கும்?",
+    ),
+    "landmark": (
+        "Please share a nearby landmark.",
+        "Paas ka landmark bataiye.",
+        "कृपया पास का कोई लैंडमार्क बताएं।",
+        "அருகிலுள்ள அடையாளத்தைச் சொல்லுங்கள்.",
+    ),
 }
 
 
@@ -38,8 +60,13 @@ def event(case, at, label, detail=""):
 def message(case, at, actor, text):
     if text:
         case["messages"].append(dict(at=at, actor=actor, text=text))
-        event(case, at, {"agent":"Agent replied", "ops":"Operator replied",
-                         "customer":"Customer replied"}[actor])
+        event(
+            case,
+            at,
+            {"agent": "Agent replied", "ops": "Operator replied", "customer": "Customer replied"}[
+                actor
+            ],
+        )
 
 
 class Workflow:
@@ -63,12 +90,28 @@ class Workflow:
                 return self.store.read(existing)
             lang = dialogue.normalize_lang(customer.get("preferred_language"))
             now = self.clock()
-            c = dict(id=secrets.token_urlsafe(24), version=0, key=key, tenant=tenant,
-                     contact=contact, ndr=ndr, ndr_id=ndr["ndr_id"], state={"lang":lang},
-                     status="active", opened=now, updated=now, reminded=False, replied=False,
-                     messages=[], timeline=[], ops=[], outcome=None, resolved=None)
-            event(c, now, "Failed delivery received", ndr["reason_code"].replace("_"," ").title())
-            if self.store.suppressed(tenant,contact):
+            c = dict(
+                id=secrets.token_urlsafe(24),
+                version=0,
+                key=key,
+                tenant=tenant,
+                contact=contact,
+                ndr=ndr,
+                ndr_id=ndr["ndr_id"],
+                state={"lang": lang},
+                status="active",
+                opened=now,
+                updated=now,
+                reminded=False,
+                replied=False,
+                messages=[],
+                timeline=[],
+                ops=[],
+                outcome=None,
+                resolved=None,
+            )
+            event(c, now, "Failed delivery received", ndr["reason_code"].replace("_", " ").title())
+            if self.store.suppressed(tenant, contact):
                 c["status"] = "stopped"
                 event(c, now, "Contact suppressed")
             else:
@@ -96,7 +139,7 @@ class Workflow:
             if self._blocked(c):
                 return []
             stop = dialogue.is_stop(text)
-            if not stop and c["status"] in ("resolved","closed","stopped"):
+            if not stop and c["status"] in ("resolved", "closed", "stopped"):
                 return []
             c["replied"] = True
             message(c, now, "customer", text)
@@ -111,7 +154,8 @@ class Workflow:
 
             try:
                 state, reply, action, payload = dialogue.turn(
-                    c["ndr"], c["state"], text, datetime.fromtimestamp(now, IST), check)
+                    c["ndr"], c["state"], text, datetime.fromtimestamp(now, IST), check
+                )
             except TmsError:
                 state, action, payload = c["state"], "handoff", None
                 reply = dialogue.handoff(state["lang"])
@@ -120,8 +164,14 @@ class Workflow:
             if stop and action != "opt_out":
                 raise Blocked()
             if action in WRITES or action == "opt_out":
-                op = dict(id=secrets.token_hex(16), action=action, payload=payload or {},
-                          attempts=0, status="pending", retry_at=0)
+                op = dict(
+                    id=secrets.token_hex(16),
+                    action=action,
+                    payload=payload or {},
+                    attempts=0,
+                    status="pending",
+                    retry_at=0,
+                )
                 c["ops"].append(op)
                 c["status"] = "stopping" if stop else "pending"
                 event(c, now, "Opt-out requested" if stop else "Customer confirmed", action)
@@ -156,17 +206,27 @@ class Workflow:
         action = op["action"]
         stopping = action == "opt_out"
         try:
-            receipt = self.tms.apply(c["key"], c["ndr"]["awb"], action, op["payload"],
-                                     op["id"], on_attempt=attempting)
+            receipt = self.tms.apply(
+                c["key"], c["ndr"]["awb"], action, op["payload"], op["id"], on_attempt=attempting
+            )
         except TmsError as exc:
             op["cycles"] = op.get("cycles", 0) + 1
             retry = exc.retryable and op["attempts"] < 12 and op["cycles"] < 3
-            op.update(status="uncertain" if previous_unknown or exc.ambiguous or retry else "rejected",
-                      retry_at=self.clock()+60 if retry else None)
-            event(c, self.clock(), "TMS verification needed" if op["status"]=="uncertain"
-                  else "TMS rejected change", str(exc.status))
-            c["status"] = ("stopping" if retry else "stopped") if stopping else (
-                "uncertain" if op["status"]=="uncertain" else "needs_ops")
+            op.update(
+                status="uncertain" if previous_unknown or exc.ambiguous or retry else "rejected",
+                retry_at=self.clock() + 60 if retry else None,
+            )
+            event(
+                c,
+                self.clock(),
+                "TMS verification needed" if op["status"] == "uncertain" else "TMS rejected change",
+                str(exc.status),
+            )
+            c["status"] = (
+                ("stopping" if retry else "stopped")
+                if stopping
+                else ("uncertain" if op["status"] == "uncertain" else "needs_ops")
+            )
             self.store.save(c)
             if not stopping:
                 raise
@@ -180,7 +240,7 @@ class Workflow:
         else:
             c.update(status="resolved", outcome=action, resolved=now)
             if not self._blocked(c):
-                reply = dialogue.receipt(c["state"]["lang"],action)
+                reply = dialogue.receipt(c["state"]["lang"], action)
                 message(c, now, "agent", reply)
                 replies.append(reply)
         self.store.save(c)
@@ -189,7 +249,7 @@ class Workflow:
     def ownership(self, cid, take):
         with self._lock(self.store.read(cid)["contact"]):
             c = self.store.read(cid)
-            allowed = ("active","needs_ops") if take else ("human",)
+            allowed = ("active", "needs_ops") if take else ("human",)
             if self._blocked(c) or c["status"] not in allowed:
                 raise Blocked()
             c["status"] = "human" if take else "active"
@@ -203,7 +263,7 @@ class Workflow:
             c = self.store.read(cid)
             if c["status"] != "human" or self._blocked(c) or template not in HUMAN:
                 raise Blocked()
-            index = ("en","hinglish","hi","ta").index(c["state"]["lang"])
+            index = ("en", "hinglish", "hi", "ta").index(c["state"]["lang"])
             message(c, self.clock(), "ops", HUMAN[template][index])
             self.store.save(c)
 
@@ -212,7 +272,7 @@ class Workflow:
         for cid, _ in self.store.jobs(now):
             with self._lock(self.store.read(cid)["contact"]):
                 c = self.store.read(cid)
-                if c["status"] in ("uncertain","pending","stopping"):
+                if c["status"] in ("uncertain", "pending", "stopping"):
                     op = c["ops"][-1]
                     if op["retry_at"] is not None and op["retry_at"] <= now:
                         try:
@@ -220,7 +280,12 @@ class Workflow:
                         except TmsError:
                             pass  # _dispatch already saved the next retry or terminal failure
                     continue
-                if c["status"] != "active" or c["replied"] or c.get("cancel_silence") or self._blocked(c):
+                if (
+                    c["status"] != "active"
+                    or c["replied"]
+                    or c.get("cancel_silence")
+                    or self._blocked(c)
+                ):
                     continue
                 task = due(c["opened"], now, c["reminded"])
                 if task == "remind":

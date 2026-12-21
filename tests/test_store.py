@@ -8,8 +8,19 @@ def test_secret_storage_and_restart(tmp_path):
     path = tmp_path / "desk.sqlite"
     secret = Fernet.generate_key()
     db = Store(path, secret)
-    case = dict(id="case", tenant="abc", ndr_id="001", contact="c", status="active",
-                opened=1, updated=1, version=0, key="secret-canary", ops=[], reminded=False)
+    case = dict(
+        id="case",
+        tenant="abc",
+        ndr_id="001",
+        contact="c",
+        status="active",
+        opened=1,
+        updated=1,
+        version=0,
+        key="secret-canary",
+        ops=[],
+        reminded=False,
+    )
     db.save(case)
     with pytest.raises(Stale):
         db.save(dict(case, version=0))
@@ -23,7 +34,7 @@ def test_secret_storage_and_restart(tmp_path):
 
 
 def test_reminder_cutoffs():
-    assert due(1,1800,False) is None
-    assert due(1,1801,False) == "remind"
-    assert due(1,1802,True) is None
-    assert due(1,5401,True) == "handoff"
+    assert due(1, 1800, False) is None
+    assert due(1, 1801, False) == "remind"
+    assert due(1, 1802, True) is None
+    assert due(1, 5401, True) == "handoff"
