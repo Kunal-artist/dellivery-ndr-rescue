@@ -1,5 +1,6 @@
 import json
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
 import httpx
@@ -58,7 +59,7 @@ def suggestion(intent="reattempt", day="unknown", slot="unknown", language="en")
 def test_masking_and_confirmation(tmp_path, caplog):
     caplog.set_level(logging.INFO)
     service, remote, calls, cid = desk(tmp_path, suggestion(day="tomorrow", slot="evening"))
-    reply = service.receive(cid, "It's Asha. Could the rider swing by tomorrow after work?")
+    reply = service.receive(cid, "It's Asha. Could the rider swing by tomorrow once my shift ends?")
     assert len(calls) == 1
     assert calls[0].headers["x-goog-api-key"] == "private-test-key"
     for s in (
@@ -82,6 +83,8 @@ def test_masking_and_confirmation(tmp_path, caplog):
     [
         "STOP",
         "tomorrow morning",
+        "Could the rider swing by tomorrow after work?",
+        "How much do I owe the rider?",
         "Give me a discount",
         "send me a refund",
         "My number is 90000 00000",
@@ -123,7 +126,7 @@ def test_model_never_authorizes_a_return_or_sunday(tmp_path):
 
 def test_amount_only_inserted_locally(tmp_path):
     service, remote, calls, cid = desk(tmp_path, suggestion("amount"))
-    reply = service.receive(cid, "How much do I owe the rider?")
+    reply = service.receive(cid, "What balance is still due to the rider?")
     assert "749" in reply[0] and b"749" not in calls[0].content
     assert not remote.effects
 
@@ -140,7 +143,7 @@ def test_multilingual_question_repeats_pending_booking(tmp_path, text, lang):
     service, remote, calls, cid = desk(tmp_path, suggestion("amount", language=lang))
     service.receive(cid, "tomorrow morning")
     reply = service.receive(cid, text)[0]
-    assert len(calls) == 1 and "749" in reply and "2026-12-22" in reply
+    assert not calls and "749" in reply and "2026-12-22" in reply
     assert service.store.read(cid)["state"]["lang"] == lang
     assert not remote.effects
 
@@ -148,11 +151,11 @@ def test_multilingual_question_repeats_pending_booking(tmp_path, text, lang):
 def test_followup_completes_missing_slot_without_resending_history(tmp_path):
     service, remote, calls, cid = desk(tmp_path, suggestion(slot="evening"))
     service.receive(cid, "tomorrow")
-    service.receive(cid, "after work")
+    service.receive(cid, "after my shift")
     assert len(calls) == 1
     context = json.loads(json.loads(calls[0].content)["contents"][0]["parts"][0]["text"])
     assert context == dict(
-        language="en", waiting_for="slot", pending="reattempt", words="after work"
+        language="en", waiting_for="slot", pending="reattempt", words="after my shift"
     )
     assert service.store.read(cid)["state"]["proposal"]["payload"] == dict(
         date="2026-12-22", slot="evening"
@@ -166,7 +169,7 @@ def test_followup_completes_missing_slot_without_resending_history(tmp_path):
 def test_quota_cooldown_keeps_local_booking_available(tmp_path):
     service, remote, calls, cid = desk(tmp_path, suggestion(), 429)
     for _ in range(2):
-        service.receive(cid, "How much do I owe the rider?")
+        service.receive(cid, "What balance is still due to the rider?")
     service.receive(cid, "tomorrow morning")
     service.receive(cid, "yes")
     assert len(calls) == 1 and len(remote.effects) == 1
@@ -177,3 +180,54 @@ def test_address_flow_never_calls_model(tmp_path):
     service.receive(cid, "I need to change my address")
     service.receive(cid, "near the delivery office by the gate")
     assert not calls
+
+
+def test_shared_daily_limit_across_clients_and_restarts(tmp_path, monkeypatch):
+    now = NOW.timestamp()
+    monkeypatch.setattr("app.gemini.time.time", lambda: now)
+    path = tmp_path / "quota.sqlite"
+    clients = [Gemini("synthetic", rpm=8, quota_path=path) for _ in range(3)]
+    try:
+        for expected in (8, 8, 4):
+            with ThreadPoolExecutor(6) as pool:
+                results = list(pool.map(lambda i: clients[i % 3].reserve(), range(12)))
+            assert results.count(None) == expected
+            now += 61
+        restarted = Gemini("synthetic", quota_path=path)
+        clients.append(restarted)
+        assert restarted.reserve() == "daily limit"
+        now = NOW.timestamp() + 86400
+        assert restarted.reserve() is None
+    finally:
+        for client in clients:
+            client.http.close()
+
+
+def test_failed_requests_cost_budget_but_private_inputs_do_not(tmp_path):
+    calls = []
+
+    def timeout(request):
+        calls.append(request)
+        raise httpx.ReadTimeout("synthetic")
+
+    client = Gemini(
+        "test",
+        daily=1,
+        quota_path=tmp_path / "quota.sqlite",
+        transport=httpx.MockTransport(timeout),
+    )
+    try:
+        assert client.interpret(NDR, {}, "my phone is 9000000000")[1] == "private"
+        assert client.interpret(NDR, {}, "how can I reach the driver")[1] == "unavailable"
+        assert client.interpret(NDR, {}, "could you call the rider")[1] == "daily limit"
+        assert len(calls) == 1
+    finally:
+        client.http.close()
+
+
+def test_missing_quota_store_falls_back_locally(tmp_path):
+    client = Gemini("test", quota_path=tmp_path / "missing" / "quota.sqlite")
+    try:
+        assert client.reserve() == "quota unavailable"
+    finally:
+        client.http.close()

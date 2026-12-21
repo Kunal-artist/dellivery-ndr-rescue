@@ -65,7 +65,7 @@ def create_app(live=None):
         os.getenv("TMS_BASE_URL", BASE_URL),
         quota_path=home / "quota.sqlite",
     )
-    gemini = Gemini.configured()
+    gemini = Gemini.configured(home / "gemini-quota.sqlite")
     evaluator = Workflow(Store(home / "live.sqlite", secret), live, gemini=gemini)
     simulator = None
     if key:

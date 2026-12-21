@@ -22,7 +22,9 @@ Open [the desk](http://127.0.0.1:8062/). No account or model key is needed for l
 
 1. If the repository root has no `.env` file, copy `.env.example` to `.env`. Enter your key after `GEMINI_API_KEY=` in `.env`. Keep it out of Git, screenshots and the frontend. The default model is `gemini-3.1-flash-lite`.
 2. Restart with `.\.venv\Scripts\python.exe -m uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8062 --no-access-log --env-file .env`. The [health endpoint](http://127.0.0.1:8062/healthz) reports whether the key was loaded. It makes no billable request.
-3. Start an unreachable-customer case. Ask “How much do I owe the rider?” and then “Could the rider swing by tomorrow after work?” Check **Gemini interpretation** in the timeline. The chat should ask for confirmation of an evening slot on a valid delivery day. Sunday requests need a different date.
+3. Start an unreachable-customer case. Ask “How much do I owe the rider?” and then “Could the rider swing by tomorrow after work?” Both now work locally. Sunday requests need a different date. To exercise optional Gemini routing, try “What balance is still due to the rider?” and check **Gemini interpretation** in the timeline.
+
+The server caps model attempts at 20 per rolling 24 hours per data directory, shared by the desk and evaluator. Use `GEMINI_DAILY_LIMIT` to lower the cap. Local rules continue working after the limit is reached.
 
 Gemini receives selected delivery words and limited state for uncertain messages through [structured output](https://ai.google.dev/api/generate-content). The server validates its intent, day, slot and language. It supplies amounts from the shipment, renders reviewed replies locally and requires explicit consent. Address collection, identifiers, STOP and confirmations stay local. An unavailable key, timeout, quota limit or malformed response leaves the local workflow available. See [operating limits and privacy](docs/runbook.md#gemini).
 
@@ -45,6 +47,7 @@ With the project virtual environment activated and the frontend built, run the f
 
 ```powershell
 python -m pytest -q
+python -m pytest -q tests/test_field_conversations.py tests/test_mixed_turns.py
 python scripts/evaluate.py --suite pilot --min-pct 95
 python scripts/evaluate.py --suite challenge
 ruff check app scripts tests

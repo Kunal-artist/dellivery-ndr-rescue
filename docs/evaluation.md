@@ -13,6 +13,23 @@ The CLI prints aggregate JSON. A threshold miss or replay error fails the comman
 
 ## Current local results on 21 December 2026
 
+### Customer stress tests
+
+Run `python -m pytest -q tests/test_field_conversations.py tests/test_mixed_turns.py` without a key or pilot pack. The examples are authored synthetic conversations. They use a Monday in IST, so a relative date has one reproducible meaning. None of the stress runs contacts Google or the hosted TMS.
+
+| Suite | Before its fixes | After | What the tests check |
+| --- | --- | --- | --- |
+| [Customer conversations](../tests/test_field_conversations.py) | 36/99 | 99/99 | Full workflow, encrypted storage, simulated TMS, one deliberately lost response per write scenario |
+| [Additional probes](../tests/test_mixed_turns.py) | 77/111 | 111/111 | 47 targeted checks plus 64 combinations of first request, correction and confirmation in four languages |
+
+The second suite was added after the first round of fixes. The two baselines represent different builds. Failures include missing clarifications and incorrect proposals as well as missed outcomes. These checks are now regression tests. They cannot establish hidden-case accuracy or measure live Gemini performance.
+
+- For a change before confirmation, the previous proposal loses authorization. Test exact payloads and duplicate confirmations. Reject unclear hours, contradictory requests and conditional replies. A clear clock time maps to a proposed period only.
+- Test that changing a PIN preserves other address fields and that cancelling a slot does not initiate a return. For a post-confirmation change, check that the desk receives a review request and no second booking is created, including after operator handback.
+- [Gemini tests](../tests/test_gemini.py) use synthetic responses and injected timeouts. They verify masking, schema validation, local fallback and request accounting across concurrent clients and restarts.
+
+### Pilot and earlier challenge
+
 The scorer runs offline. The 300-case integration replay also enables the Gemini adapter with a mock transport that fails on any outbound request. This guards the local path for straightforward conversations. Separate tests exercise masked multilingual input, unavailable inference, quota exhaustion and follow-up confirmation. The [live checks](tms-contract.md) use synthetic messages and measure integration behavior only.
 
 The final dialogue regression run matched 300/300 pilot outcomes and 40/40 challenge outcomes. The team inspected failure cases while developing both sets. These results measure regression coverage. They cannot predict a hidden-test score or operational rescue rate. The challenge also passes with the optional local classifier disabled. See the separate paraphrase and ambiguity tests for the classifier's role.

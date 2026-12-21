@@ -5,9 +5,10 @@ from __future__ import annotations
 import json
 import os
 import re
+import sqlite3
 import threading
 import time
-from collections import deque
+from contextlib import closing
 from typing import Literal
 
 import httpx
@@ -117,7 +118,7 @@ def projected(text, ndr):
 
 
 class Gemini:
-    def __init__(self, key, model=MODEL, transport=None, *, rpm=8):
+    def __init__(self, key, model=MODEL, transport=None, *, rpm=8, daily=20, quota_path=None):
         if not re.fullmatch(r"gemini-[a-z0-9.-]+", model):
             raise ValueError("Expected a Gemini model name")
         self.endpoint = ORIGIN + model + ":generateContent"
@@ -129,24 +130,56 @@ class Gemini:
             transport=transport,
         )
         self.lock = threading.Lock()
-        self.calls = deque()
+        self.quota_path = quota_path
+        self.daily = daily
+        self.calls = []
         self.rpm = rpm
         self.resume = 0.0
 
     @classmethod
-    def configured(cls):
+    def configured(cls, quota_path):
         key = os.getenv("GEMINI_API_KEY", "").strip()
-        return cls(key, os.getenv("GEMINI_MODEL") or MODEL) if key else None
+        if not key:
+            return None
+        daily = int(os.getenv("GEMINI_DAILY_LIMIT") or 20)
+        if not 0 <= daily <= 20:
+            raise ValueError("GEMINI_DAILY_LIMIT must be between 0 and 20")
+        return (
+            cls(key, os.getenv("GEMINI_MODEL") or MODEL, daily=daily, quota_path=quota_path)
+            if daily
+            else None
+        )
+
+    def _limit(self, times, now):
+        if len(times) >= self.daily:
+            return "daily limit"
+        if sum(t > now - 60 for t in times) >= self.rpm:
+            return "cooldown"
+        return None
 
     def reserve(self):
+        """Reserve before sending, including failed attempts. Retain only timestamps."""
         with self.lock:
-            now = time.monotonic()
-            while self.calls and now - self.calls[0] >= 60:
-                self.calls.popleft()
-            if now < self.resume or len(self.calls) >= self.rpm:
-                return False
-            self.calls.append(now)
-            return True
+            if time.monotonic() < self.resume:
+                return "cooldown"
+            now = time.time()
+            if self.quota_path is None:
+                self.calls = [t for t in self.calls if t > now - 86400]
+                status = self._limit(self.calls, now)
+                if not status:
+                    self.calls.append(now)
+                return status
+            try:
+                with closing(sqlite3.connect(self.quota_path, timeout=0.5)) as db, db:
+                    db.execute("BEGIN IMMEDIATE")
+                    db.execute("CREATE TABLE IF NOT EXISTS calls(at REAL NOT NULL)")
+                    db.execute("DELETE FROM calls WHERE at <= ?", (now - 86400,))
+                    status = self._limit([t for (t,) in db.execute("SELECT at FROM calls")], now)
+                    if not status:
+                        db.execute("INSERT INTO calls VALUES (?)", (now,))
+                    return status
+            except sqlite3.Error:
+                return "quota unavailable"
 
     def interpret(self, ndr, state, text):
         if state.get("flow") == "address_update" or ndr.get("reason_code") == "ADDRESS_ISSUE":
@@ -154,8 +187,8 @@ class Gemini:
         words = projected(text, ndr)
         if not words:
             return None, "private"
-        if not self.reserve():
-            return None, "cooldown"
+        if status := self.reserve():
+            return None, status
         context = {
             "words": words,
             "language": state.get("lang") if state.get("lang") in LANGS else "en",
