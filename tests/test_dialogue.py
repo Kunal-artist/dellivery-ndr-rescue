@@ -214,3 +214,22 @@ def test_confirmation_cannot_change_pending_action():
     assert ask("yes?", proposal)[2] is None
     assert ask("yes, send the link", proposal)[2] is None
     assert ask("yes, return it", ask("tomorrow evening")[0])[2] is None
+
+
+@pytest.mark.parametrize(
+    "text", ["no return, keep the order", "not a return", "I do not want this returned"]
+)
+def test_declining_a_return_never_becomes_a_new_return_proposal(text):
+    state = ask("return it")[0]
+    state, _, action, _ = ask(text, state)
+    assert action is None and "proposal" not in state
+    assert ask("yes", state)[2] != "rto"
+
+
+def test_short_pin_correction_keeps_the_house_and_clears_stale_consent():
+    state = ask("Address change, Flat 17 near Blue Gate PIN 110001", reason=REASONS[1])[0]
+    state = ask("PIN 1234", state)[0]
+    assert state["draft"] == dict(line1="Flat 17", landmark="Blue Gate")
+    assert "proposal" not in state
+    state = ask("110002", state)[0]
+    assert ask("yes", state)[3] == dict(line1="Flat 17", landmark="Blue Gate", pincode="110002")

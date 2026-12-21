@@ -66,6 +66,19 @@ def test_crash_after_remote_commit(desk):
     assert recovered.store.read(cid)["status"] == "resolved"
 
 
+def test_only_matching_duplicate_is_silent_after_booking(desk):
+    w, remote, cid = desk
+    w.receive(cid, "tomorrow afternoon")
+    assert w.receive(cid, "yes book the slot")
+    assert not w.receive(cid, "yes book the slot")
+    assert not w.receive(cid, "Thanks")
+    assert w.receive(cid, "yes, cancel it")
+    assert w.store.read(cid)["status"] == "needs_ops"
+    assert w.receive(cid, "STOP")
+    assert not w.receive(cid, "hi")
+    assert [x["action"] for x in remote.effects] == ["reattempt", "opt_out"]
+
+
 def test_stop_overrides_human_and_blocks_future(desk):
     w, remote, cid = desk
     w.ownership(cid, True)

@@ -56,6 +56,12 @@ def detect(text: str, previous: str) -> str:
 
 
 COPY = {
+    "review": (
+        "The earlier change was already recorded. I’ve passed your message to the delivery team for review. No further change has been made.",
+        "Pehla change record ho chuka hai. Aapka message delivery team ko bhej diya hai. Abhi koi naya change nahi hua.",
+        "पहला बदलाव दर्ज हो चुका है। मैंने आपका संदेश डिलीवरी टीम को भेज दिया है। अभी कोई नया बदलाव नहीं हुआ है।",
+        "முந்தைய மாற்றம் பதிவாகிவிட்டது. உங்கள் செய்தியை விநியோகக் குழுவிற்கு அனுப்பியுள்ளேன். இதுவரை வேறு மாற்றம் செய்யப்படவில்லை.",
+    ),
     "amount": (
         "The cash amount due on delivery is ₹{amount}.",
         "Delivery par ₹{amount} cash dena hai.",

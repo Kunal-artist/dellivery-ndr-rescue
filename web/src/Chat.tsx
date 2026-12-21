@@ -161,14 +161,19 @@ export function Customer() {
               </div>
             )}
             {done ? (
-              <div className="foot">
-                {states[chat.status]}
+              <>
                 {chat.status === 'resolved' && (
-                  <button disabled={busy} onClick={() => send('STOP')}>
-                    Stop future messages
-                  </button>
+                  <Composer hint="Request a correction…" send={send} busy={busy} />
                 )}
-              </div>
+                <div className="foot">
+                  {states[chat.status]}
+                  {chat.status === 'resolved' && (
+                    <button disabled={busy} onClick={() => send('STOP')}>
+                      Stop future messages
+                    </button>
+                  )}
+                </div>
+              </>
             ) : (
               <Composer hint="Message" send={send} busy={busy} />
             )}

@@ -6,7 +6,7 @@ PIN = r"(?<!\d)\d{5,}(?!\d)"
 MARK = r"(?:near(?:by)?|beside|opposite|opp\.?|next to|landmark|पास में|लैंडमार्क|அருகே)"
 PREFIX = (
     r"^(?:actually\s+|sorry[, ]+)?(?:it is |(?:the |my |full |new |naya |sahi |correct |updated )*"
-    r"address(?: is| hai)?[ :\-]+|(?:please )?(?:deliver|send) (?:it )?to |"
+    r"address(?: is| hai| change)?[ ,:\-]+|(?:please )?(?:deliver|send) (?:it )?to |"
     r"(?:घर का |मेरा |सही )*पता(?: है)?[: ]+|(?:என் |புதிய |சரியான )*முகவரி[: ]+)"
 )
 LABEL = r"(?:\bpin\s*(?:code)?\b|postal code|zip|पिनकोड|पिन|பின்கோடு|அஞ்சல் குறியீடு)"
@@ -14,6 +14,11 @@ LABEL = r"(?:\bpin\s*(?:code)?\b|postal code|zip|पिनकोड|पिन|�
 
 def extract(text: str, fields: dict, wanted: str | None, serviceable) -> tuple[dict, str | None]:
     out = fields.copy()
+    text = re.sub(r"^(?:no|nahi|नहीं|இல்லை)[,!:]\s+", "", text, flags=re.I)
+    # Normalise a split Indian PIN only in a PIN position. Never join house numbers.
+    text = re.sub(
+        rf"(^|{LABEL}[\s:=,-]+|,\s*)([1-9]\d{{2}})[ -](\d{{3}})(?!\d)", r"\1\2\3", text, flags=re.I
+    )
     # Preserve case, including apartment labels and local scripts.
     matches = re.findall(PIN, text)
     invalid = False
@@ -23,7 +28,16 @@ def extract(text: str, fields: dict, wanted: str | None, serviceable) -> tuple[d
             out["pincode"] = matches[0]
         else:
             invalid = True
-    body = re.sub(rf"(?:{LABEL}[\s:=,-]*(?:is |hai )?)?{PIN}.*", "", text, flags=re.I)
+    # The landmark can follow the PIN. Keep the rest if it starts a new field.
+    body = re.sub(
+        rf"(?:{LABEL}[\s:=,-]*(?:is |hai )?)?{PIN}(?:\s*(?:hai|है|is))?", "", text, flags=re.I
+    )
+    # Never replace a known house with a short PIN supplied as a correction.
+    if invalid or (wanted in ("pin", "outside") and re.fullmatch(r"\d{1,4}", body)):
+        body = re.sub(rf"{LABEL}[\s:=,-]*(?:is |hai )?\d{{1,4}}\b", "", body, flags=re.I)
+        if re.fullmatch(r"\d{1,4}", body):
+            return out, "pin"
+    body = re.sub(r",\s*,", ",", body)
     # Strip explanations, retaining "No. 3", "St. Mary's" and multiline fields.
     body = re.sub(
         r"^.*?(?:गलत है।|(?:wrong|missing|galat hai|missing tha|தவறு)\.\s+)", "", body, flags=re.I
@@ -37,10 +51,16 @@ def extract(text: str, fields: dict, wanted: str | None, serviceable) -> tuple[d
         body = body[: landmark.start()].strip(" ,")
         if body.lower() in {"actually", "sorry", "new", "the", "my"}:
             body = ""
-    if re.search(r"\d", body):
-        out["line1"] = body
-    elif wanted == "landmark" and not landmark and body and not matches:
+    if (
+        wanted == "landmark"
+        and not landmark
+        and body
+        and not matches
+        and not re.search(r"\b(?:flat|house|plot|apt)\b", body, re.I)
+    ):
         out["landmark"] = body
+    elif re.search(r"\d", body):
+        out["line1"] = body
     if invalid:
         return out, "pin"
     if "pincode" in out and matches and not serviceable(out["pincode"]):

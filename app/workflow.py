@@ -7,7 +7,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from . import dialogue
-from .language import detect
+from .language import detect, say
 from .store import Store
 from .timers import due
 from .tms import Tms, TmsError
@@ -141,13 +141,28 @@ class Workflow:
             if self._blocked(c):
                 return []
             stop = dialogue.is_stop(text)
-            if not stop and c["status"] in ("resolved", "closed", "stopped"):
+            if not stop and c["status"] in ("closed", "stopped"):
+                return []
+            if (
+                not stop
+                and c["status"] == "resolved"
+                and dialogue.acknowledgement(text, c["outcome"])
+            ):
                 return []
             c["replied"] = True
             message(c, now, "customer", text)
             if not stop and c["status"] != "active":
-                if c["status"] in ("human", "needs_ops"):
+                if c["status"] in ("human", "needs_ops", "resolved"):
                     c["state"]["lang"] = detect(dialogue.clean(text).lower(), c["state"]["lang"])
+                if c["status"] == "resolved":
+                    # The sandbox has no reversal endpoint. Keep the original operation
+                    # intact and give corrections to dispatch, including after handback.
+                    c["status"] = "needs_ops"
+                    event(c, now, "Follow-up after confirmed change", c["outcome"])
+                    reply = say(c["state"]["lang"], "review")
+                    message(c, now, "agent", reply)
+                    self.store.save(c)
+                    return [reply]
                 self.store.save(c)
                 return []
 
@@ -270,10 +285,22 @@ class Workflow:
             allowed = ("active", "needs_ops") if take else ("human",)
             if self._blocked(c) or c["status"] not in allowed:
                 raise Blocked()
-            c["status"] = "human" if take else "active"
+            c["status"] = (
+                "human" if take else ("resolved" if c["resolved"] is not None else "active")
+            )
             c["state"] = {"lang": c["state"]["lang"]}
             c["cancel_silence"] = True
-            event(c, self.clock(), "Operator took over" if take else "Returned to agent")
+            event(
+                c,
+                self.clock(),
+                "Operator took over"
+                if take
+                else (
+                    "Operator closed follow-up"
+                    if c["status"] == "resolved"
+                    else "Returned to agent"
+                ),
+            )
             self.store.save(c)
 
     def human(self, cid, template):

@@ -151,7 +151,7 @@ export function Case({
               onClick={() => act(manual ? 'release' : 'claim')}
             >
               <UserRound size={17} />
-              {manual ? 'Hand back' : 'Take over'}
+              {manual ? (c.resolved !== null ? 'Close follow-up' : 'Hand back') : 'Take over'}
             </button>
           )}
           <button className="infobtn" aria-label="Shipment details" onClick={() => setInfo(!info)}>
@@ -167,7 +167,7 @@ export function Case({
             hint=""
             busy={busy}
           />
-        ) : inbox.demo && available ? (
+        ) : inbox.demo && (available || c.status === 'resolved') ? (
           <Composer
             key="demo"
             autoFocus={focusReply}

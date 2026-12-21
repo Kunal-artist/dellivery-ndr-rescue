@@ -69,6 +69,16 @@ test('operator and mobile customer share one conversation', async ({ page, conte
   await expect(page.locator('.info')).toContainText('Prepaid requested', { timeout: 8000 });
   await expect(page.locator('.info')).toContainText('1 TMS call');
   await expect(page.locator('.thread')).not.toContainText('Take over');
+  await customer.getByPlaceholder('Request a correction…').fill('Wait, I can pay cash now');
+  await customer.getByRole('button', { name: 'Send message' }).click();
+  await expect(customer.getByText(/No further change has been made/)).toBeVisible();
+  await expect(page.locator('.info')).toContainText('Follow-up after confirmed change', {
+    timeout: 8000,
+  });
+  await page.getByRole('button', { name: 'Take over' }).click();
+  await page.getByRole('button', { name: 'Close follow-up' }).click();
+  await expect(customer.getByPlaceholder('Request a correction…')).toBeVisible({ timeout: 8000 });
+  await expect(page.locator('.info')).toContainText('1 TMS call');
   await customer.getByRole('button', { name: 'Stop future messages' }).click();
   await expect(customer.getByText('Opted out', { exact: true })).toBeVisible();
   await expect(customer.getByPlaceholder('Message')).toHaveCount(0);
