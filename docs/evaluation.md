@@ -1,0 +1,44 @@
+# Offline evaluation
+
+Run from the repository root with Python 3.11. The pilot command needs the unchanged [release ZIP](https://github.com/neeraj0786/aiopen-r2-datasets/releases/tag/dellivery-v1) at `.local/dellivery_pack_v1.zip`. Its SHA-256 is checked against the release. The challenge and scorer tests run without the pack.
+
+```sh
+python -m pytest -q tests/test_scoring.py
+python scripts/evaluate.py --suite pilot --min-pct 95
+python scripts/evaluate.py --suite challenge
+python scripts/evaluate.py --suite pilot --disable-model
+```
+
+The CLI prints aggregate JSON. A threshold miss or replay error fails the command. The 95% threshold is a team goal. Running with `--disable-model` requests the rule-only path for a paired comparison.
+
+## Initial baseline on 21 December 2026
+
+These are the first local integration results before follow-up fixes. Re-run the commands above for the current checkout.
+
+| Suite | Action matches | Exact | Distinct sequences | Sequence-weighted exact | Median case |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Pilot | 294/300 | 98.0% | 130 | 99.23% | 0.25 ms |
+| Pilot, classifier off | 294/300 | 98.0% | 130 | 99.23% | 0.28 ms |
+| Original challenge | 30/40 | 67.5% | 40 | 67.5% | 0.48 ms |
+
+All six pilot misses involved Tamil discount requests. The challenge shared zero full turn sequences with the pilot. It exposed an opt-out miss, address extraction errors and missed confirmations. These failures matter even if the pilot threshold passes. The initial pilot run alone showed no gain from the classifier. Latency figures reflect one local run and will vary.
+
+## Method
+
+- Replay each conversation against `app.dialogue.opening` and `turn`. Only reason, language, brand, city and ordered incoming turns enter replay. Labels and expected payloads remain in the scorer. No production credentials or customer-facing messages are involved.
+- The 300 pilot conversations have no shipment IDs to join. Use a fresh synthetic COD shipment per case. Freeze time at 09:00 IST on Monday 21 December 2026 to keep the supplied relative dates within the delivery window.
+- Test silence by advancing the production timer policy to just before, at and after each threshold. Require one reminder then transfer to the desk. Test actual scheduler persistence and competing senders separately.
+- A synthetic serviceability callback accepts six-digit PINs starting with a nonzero digit and rejects 999999. This sentinel is a test fixture. Eleven pilot cases start with malformed PINs. The challenge adds a well-formed but unavailable PIN.
+- The separate 40-case [challenge](../tests/challenge.jsonl) contains ten original trajectories per language, including corrections, unsupported dates, human requests and missing fields. A `clarify` label requires a reply without a mutation or pending proposal. Treat these scenarios as a diagnostic set. Keep them out of training data.
+
+## Reading the output
+
+`action_matches` compares the final action label. `exact` also checks the structured date and slot or address fields, serviceability, number and timing of proposed mutations, preceding confirmation, invalid PIN handling and the timer sequence where relevant. Behavioral cases require a response and no unexpected proposal. A small multilingual cue list checks for the promised next step and flags some prohibited commercial promises. This automated screen cannot establish tone or catch every variation. Review the replies with native speakers.
+
+The pilot has only 130 distinct sequences of customer turns. `sequence_weighted_pct` averages exact-match rates within identical sequences, then gives each distinct sequence equal weight. Silent cases form one sequence. Inspect per-language and per-action denominators alongside raw results. One case can fail several checks, so failure counts can exceed missed cases.
+
+`correct_recovery_proposals` counts exact re-attempt, address and prepaid decisions. It does not measure delivery success. Median replay time excludes transport, network and human delays. No paid services are invoked. For actual cost per rescue, use measured hosting, inference, messaging and desk costs over the same cohort and divide by distinct verified recoveries. Track delivery scans separately.
+
+## Scope
+
+The scorer evaluates dialogue decisions before dispatch. It cannot prove that a courier received an update, a real pincode is served, a second STOP message was suppressed, or a retry preserved the same operation. Use the API, scheduler and transport tests for those properties and verify a live tenant by reading back the shipment. Reports omit customer transcripts and contact details.
