@@ -40,38 +40,38 @@ class Hint(BaseModel):
 # names, numbers, identifiers, URLs, full transcripts or raw TMS attributes.
 VOCAB = frozenset(
     """
-i me my we us you your it have has had do does did can could should would will shall
-may might please kindly thanks like want need prefer any get take got give put send
-with here there at for a an is are of the be by on later early same as but don't
-dont not no never haven't can't cannot won't unless instead rather again other another
-before after when if once as soon am pm during sometime until from this next
-that then now current day days today tomorrow tomorrow's following three two in
-morning afternoon evening noon night tonight lunch breakfast dinner work shift
-office home back around out away travelling traveling won't available free get off
-returning come arrive reach bring swing drop pass try visit retry receive accept
-pick up hand leave wait move delay postpone push switch arrange attempt reschedule
-courier driver rider package parcel order shipment delivery deliver doorstep door missed
-money change notes cash card bank transfer online digitally digital wallet payment pay
-settle balance due owe how much total bill amount cost price cod charges quoted collect
-where track tracking status update what why late still happening happened hasn't yet
-placed ordered mine keep use changed mind bought anymore return back reject sender
-paying beforehand advance link request allow possible possible to alternative option
-speak talk somebody somebody someone person support desk team staff call assistance
-help problem wrong issue location moved relocate correct place building change details
-security neighbour neighbor reception guard family collect leave outside gate
-cancel remove discount refund free offer waive less
-mai main mein mere meri mujhko mujhe ghar aa aana aaunga laut baad se pe ko ka ki ke
-hai hain ho hu hun nahi nhi mat na aaj kal parso narso kab tak dobara phir dena
-kar do de bhej bhejna lana lana sakte ho kya chahiye subah shaam sham dopahar
-raat khana chhutti khatam paise paisa kitna kitne dene padenge baki lena lunga
-nahi le sakta abhi badal dusre wapas kahan kaha banda baat kisse karna hai bhai
-मैं मुझे मेरा मेरी घर काम से के बाद पहले आना भेजना आऊंगा लौट कर सकता हूँ कल आज परसों शाम सुबह
-दोपहर रात खाना तक कब कितना कितने पैसे देने हैं कहाँ है सामान अभी चाहिए नहीं बात करना किसी फिर
-दोबारा कर दो वापस ऑनलाइन देना होगा भुगतान राशि बाकी कुल कोई और समय दिन छुट्टी के आएगा
-நான் என்ன என் எனக்கு வீட்டில் வீடு வேலை முடிந்து பிறகு முன் இரவு நாளை இன்று மறுநாள்
-காலை மதியம் மாலை எப்போது எங்கே எவ்வளவு பணம் தொகை தர வேண்டும் வேண்டாம் அனுப்பவும்
-வரவும் வர முடியுமா மீண்டும் வேறு நேரம் நாள் கொடுக்க ஆர்டர் பார்சல் கட்டணம் பேச உதவி
-naalaiku inniku nalaiku veetla illa venum mudinja apram evalo panam varunga
+i me my we us you your it have has had do does did can could should would will shall may might
+please kindly thanks like want need prefer any get take got give put send with here there at
+for a an is are of the be by on later early same as but don't dont not no never haven't can't
+cannot won't unless instead rather again other another before after when if once soon am pm
+during sometime until from this next that then now current day days today tomorrow tomorrow's
+following three two in morning afternoon evening noon night tonight lunch breakfast dinner work
+shift office home back around out away travelling traveling available free off i'm way
+commuting commute clock finish finished done hours only unable unavailable busy impossible
+avoid except without nobody returning come arrive reach bring swing drop pass try visit retry
+receive accept pick up hand leave wait move delay postpone push switch arrange attempt
+reschedule courier driver rider package parcel order shipment delivery deliver doorstep door
+missed money change notes cash card bank transfer online digitally digital wallet payment pay
+qr electronically scan short carry exact ready keep aside how much owe rupees payable settle
+balance due total bill amount cost price cod charges quoted collect where track tracking status
+update what why late still happening happened hasn't yet placed ordered mine use changed mind
+bought anymore return reject sender paying beforehand advance link request allow possible to
+alternative option speak talk somebody someone person support desk team staff call assistance
+help problem wrong issue location moved relocate correct place building details security
+neighbour neighbor reception guard family outside gate watchman doorman downstairs lobby
+receptionist safe unattended cancel remove discount refund offer waive less mai main mein mere
+meri mujhko mujhe ghar aa aana aaunga laut baad se pe ko ka ki ke hai hain ho hu hun nahi nhi
+mat na aaj kal parso narso kab tak dobara phir dena kar de bhej bhejna lana sakte kya chahiye
+subah shaam sham dopahar kaam khatam milunga pehle rakhna kitni rakhun tayyar padega raat khana
+chhutti paise paisa kitna kitne dene padenge baki lena lunga le sakta abhi badal dusre wapas
+kahan kaha banda baat kisse karna bhai मैं मुझे मेरा मेरी घर काम से के बाद पहले आना भेजना आऊंगा
+लौट कर सकता हूँ कल आज परसों शाम सुबह दोपहर रात खाना तक कब कितना कितने पैसे देने हैं कहाँ है
+सामान अभी चाहिए नहीं बात करना किसी फिर दोबारा दो वापस ऑनलाइन देना होगा भुगतान राशि बाकी कुल कोई
+और समय दिन छुट्टी आएगा நான் என்ன என் எனக்கு வீட்டில் வீடு வேலை முடிந்து பிறகு முன் இரவு நாளை
+இன்று மறுநாள் காலை மதியம் மாலை எப்போது எங்கே எவ்வளவு பணம் தொகை தர வேண்டும் வேண்டாம் அனுப்பவும்
+வரவும் வர முடியுமா மீண்டும் வேறு நேரம் நாள் கொடுக்க ஆர்டர் பார்சல் கட்டணம் பேச உதவி naalaiku
+inniku nalaiku veetla illa venum mudinja apram evalo panam varunga நாளைக்கு வேலைக்கு
+முடிந்ததும் தரணும் வருவீங்களா கொடுக்கணும்
 """.split()
 )
 
@@ -99,7 +99,8 @@ def projected(text, ndr):
     for obj in [ndr.get("customer") or {}, ndr.get("address") or {}, {"brand": ndr.get("brand")}]:
         for value in obj.values():
             if isinstance(value, str):
-                private.update(value.casefold().split())
+                private.update(re.split(r"[\W_]+", value.casefold()))
+                private.update(re.split(r"[\s.,!?।;()]+", value.casefold()))
     out = []
     count = 0
     for token in re.split(r"[\s.,!?।;()]+", text.casefold()):

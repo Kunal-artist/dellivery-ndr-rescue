@@ -2,9 +2,11 @@
 
 from datetime import timedelta
 
+import httpx
 import pytest
 from cryptography.fernet import Fernet
 
+from app.gemini import Gemini
 from app.simulator import Simulator
 from app.store import Store
 from app.tms import Tms
@@ -34,7 +36,14 @@ def test_every_pilot_turn_with_a_lost_response_on_each_mutation(tmp_path):
     remote = Simulator(events)
     tms = Tms("https://sim.test", remote.transport, limit=None, sleep=lambda _: None)
     clock = NOW.timestamp()
-    workflow = Workflow(Store(tmp_path / "all.sqlite", Fernet.generate_key()), tms, lambda: clock)
+
+    def unexpected_call(_):
+        pytest.fail("Pilot replay attempted external model inference")
+
+    gemini = Gemini("test", transport=httpx.MockTransport(unexpected_call))
+    workflow = Workflow(
+        Store(tmp_path / "all.sqlite", Fernet.generate_key()), tms, lambda: clock, gemini=gemini
+    )
     silent = []
     for row, ndr in zip(samples, events, strict=True):
         cid = workflow.start("replay", tms.lookup("replay", ndr["awb"]))["id"]
@@ -74,4 +83,5 @@ def test_every_pilot_turn_with_a_lost_response_on_each_mutation(tmp_path):
         assert len(c["messages"]) == 2 and c["status"] == "needs_ops"
     assert len(silent) == 21
     assert len(remote.effects) == 224
+    gemini.http.close()
     tms.close()

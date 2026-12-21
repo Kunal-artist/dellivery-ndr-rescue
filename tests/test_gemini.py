@@ -126,3 +126,54 @@ def test_amount_only_inserted_locally(tmp_path):
     reply = service.receive(cid, "How much do I owe the rider?")
     assert "749" in reply[0] and b"749" not in calls[0].content
     assert not remote.effects
+
+
+@pytest.mark.parametrize(
+    "text,lang",
+    [
+        ("Kitne paise dene padenge?", "hinglish"),
+        ("मुझे कितने पैसे देने हैं?", "hi"),
+        ("எவ்வளவு பணம் தர வேண்டும்?", "ta"),
+    ],
+)
+def test_multilingual_question_repeats_pending_booking(tmp_path, text, lang):
+    service, remote, calls, cid = desk(tmp_path, suggestion("amount", language=lang))
+    service.receive(cid, "tomorrow morning")
+    reply = service.receive(cid, text)[0]
+    assert len(calls) == 1 and "749" in reply and "2026-12-22" in reply
+    assert service.store.read(cid)["state"]["lang"] == lang
+    assert not remote.effects
+
+
+def test_followup_completes_missing_slot_without_resending_history(tmp_path):
+    service, remote, calls, cid = desk(tmp_path, suggestion(slot="evening"))
+    service.receive(cid, "tomorrow")
+    service.receive(cid, "after work")
+    assert len(calls) == 1
+    context = json.loads(json.loads(calls[0].content)["contents"][0]["parts"][0]["text"])
+    assert context == dict(
+        language="en", waiting_for="slot", pending="reattempt", words="after work"
+    )
+    assert service.store.read(cid)["state"]["proposal"]["payload"] == dict(
+        date="2026-12-22", slot="evening"
+    )
+    assert not remote.effects
+    service.receive(cid, "STOP")
+    assert [e["action"] for e in remote.effects] == ["opt_out"]
+    assert service.receive(cid, "yes") == []
+
+
+def test_quota_cooldown_keeps_local_booking_available(tmp_path):
+    service, remote, calls, cid = desk(tmp_path, suggestion(), 429)
+    for _ in range(2):
+        service.receive(cid, "How much do I owe the rider?")
+    service.receive(cid, "tomorrow morning")
+    service.receive(cid, "yes")
+    assert len(calls) == 1 and len(remote.effects) == 1
+
+
+def test_address_flow_never_calls_model(tmp_path):
+    service, _, calls, cid = desk(tmp_path, suggestion())
+    service.receive(cid, "I need to change my address")
+    service.receive(cid, "near the delivery office by the gate")
+    assert not calls
