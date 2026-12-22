@@ -14,6 +14,8 @@ from typing import Literal
 import httpx
 from pydantic import BaseModel, ConfigDict, ValidationError
 
+from .privacy import IDENTIFYING, clean, sensitive
+
 MODEL = "gemini-3.1-flash-lite"
 ORIGIN = "https://generativelanguage.googleapis.com/v1beta/models/"
 LANGS = ("en", "hinglish", "hi", "ta")
@@ -94,12 +96,17 @@ unrelated messages without a clear delivery intent are unclear. You cannot autho
 
 
 def projected(text, ndr):
-    if len(text) > 450 or BLOCK.search(text):
+    if len(text) > 450:
+        return None
+    text = clean(text)
+    if BLOCK.search(text) or IDENTIFYING.search(text) or sensitive(text):
         return None
     private = set()
-    for obj in [ndr.get("customer") or {}, ndr.get("address") or {}, {"brand": ndr.get("brand")}]:
+    identifiers = {key: ndr.get(key) for key in ("brand", "awb", "ndr_id")}
+    for obj in [ndr.get("customer") or {}, ndr.get("address") or {}, identifiers]:
         for value in obj.values():
             if isinstance(value, str):
+                value = clean(value)
                 private.update(re.split(r"[\W_]+", value.casefold()))
                 private.update(re.split(r"[\s.,!?।;()]+", value.casefold()))
     out = []

@@ -7,6 +7,7 @@ import unicodedata
 
 from . import address, intent, slots
 from .language import detect, normalize_lang, say
+from .privacy import clean, sensitive
 
 Reply = tuple[dict, str, str | None, dict | None]
 YES = (
@@ -144,17 +145,6 @@ HOLD = (
 )
 
 
-def clean(text: str) -> str:
-    text = unicodedata.normalize("NFKC", text).replace("’", "'")
-    return " ".join(
-        "".join(
-            str(unicodedata.decimal(c)) if c.isdecimal() else c
-            for c in text
-            if unicodedata.category(c) != "Cf"
-        ).split()
-    )
-
-
 def plain(text: str) -> str:
     return re.sub(r"[\s.,!?।:;]+", " ", text.lower()).strip()
 
@@ -281,6 +271,8 @@ def turn(
 
     if is_stop(raw):
         return finish("opt_out")
+    if sensitive(raw):
+        return finish("handoff")
     for pattern, action in (
         (ABUSE, "close_politely"),
         (ESCALATE, "handoff"),
