@@ -945,34 +945,12 @@ dialog p {
   margin-left: auto;
   color: var(--muted);
 }
-.report,
 .analytics {
   margin: 20px;
   min-height: 0;
 }
-.report {
-  padding: 20px;
-}
-.report h2,
 .analytics h2 {
   font-size: 19px;
-}
-.activity {
-  display: grid;
-  grid-template-columns: 22% 26% 1fr 18px;
-  border: 0;
-  border-bottom: 1px solid var(--line);
-  border-radius: 0;
-  text-align: left;
-  width: 100%;
-  padding: 14px 4px;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.activity b small {
-  display: block;
-  margin-top: 3px;
-  font-weight: 400;
 }
 .bar {
   display: grid;
@@ -1297,22 +1275,10 @@ dialog p {
   .composer input {
     font-size: 16px;
   }
-  .activity {
-    font-size: 13px;
-    grid-template-columns: 20% 30% 1fr 16px;
-  }
-  .activity small,
-  .activity b small {
-    font-size: 11px;
-  }
-  .report,
   .analytics {
     margin: 10px;
     min-height: 0;
     overflow: auto;
-  }
-  .report {
-    padding: 12px;
   }
   .delivery button,
   .outside button {

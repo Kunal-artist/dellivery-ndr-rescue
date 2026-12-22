@@ -18,6 +18,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useDelivery, usePoll, SyncStatus } from './sync';
+import { Activity } from './Activity';
 import { Customer } from './Chat';
 import { Workspace } from './Workspace';
 import { Case, Information } from './Case';
@@ -28,7 +29,6 @@ import {
   reasons,
   langs,
   states,
-  dateLabel,
   fmt,
   type Item,
   currentShipments,
@@ -37,6 +37,7 @@ import {
   type Inbox,
 } from './data';
 import './styles.css';
+import './activity.css';
 
 const tabs = ['Inbox', 'Activity', 'Analytics'];
 const icons = [Mail, Zap, ChartNoAxesColumn];
@@ -358,7 +359,9 @@ function App() {
           </div>
         )}
       </nav>
-      <main className={mobile && section === 0 ? 'mobile-open' : ''}>
+      <main
+        className={section === 1 ? 'activity-page' : mobile && section === 0 ? 'mobile-open' : ''}
+      >
         <h2 className="sr-only">{section ? tabs[section] : 'Rescue inbox'}</h2>
         {(error || feed.error || inbox.warnings.length > 0) && (
           <div role="alert" className="warning">
@@ -448,34 +451,15 @@ function App() {
             }
           />
         ) : section === 1 ? (
-          <section className="surface report">
-            <h2>Latest shipment activity</h2>
-            {rows.map((i) => (
-              <button
-                className="activity"
-                key={i.id}
-                onClick={() => {
-                  setTab(0);
-                  setQuery('');
-                  select(i.id);
-                }}
-              >
-                <small>
-                  {dateLabel(i.updated)}, {fmt(i.updated)}
-                </small>
-                <b>
-                  {i.name}
-                  <small>
-                    …{i.awb.slice(-6)} · Attempt {i.attempt}
-                    {i.contacted && !currentIds.has(i.id) ? ' · Historical' : ''}
-                  </small>
-                </b>
-                <span>{i.sync_issue ? 'Verify TMS update' : i.last}</span>
-                <ChevronRight size={17} />
-              </button>
-            ))}
-            {!rows.length && <p>No matching activity</p>}
-          </section>
+          <Activity
+            rows={rows}
+            currentIds={currentIds}
+            open={(id) => {
+              setTab(0);
+              setQuery('');
+              select(id);
+            }}
+          />
         ) : (
           <Analytics rows={cohort} history={history} demo={inbox.demo} />
         )}
