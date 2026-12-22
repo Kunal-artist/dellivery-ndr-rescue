@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Clock3, ChevronRight, Search } from 'lucide-react';
 import { dateLabel, fmt, states, type Item } from './data';
-import { periods, activityBins, category } from './activityData';
+import { periods, initialPeriod, activityBins, category } from './activityData';
 
 const categories = ['Resolved', 'In conversation', 'Needs ops', 'Closed'];
 const colors = ['#197649', '#8dd9af', '#eba826', '#c7d1ce'];
@@ -11,7 +11,7 @@ const lines = [
 ] as const;
 
 function Trend({ rows }: { rows: Item[] }) {
-  const [period, setPeriod] = useState(0);
+  const [period, setPeriod] = useState(() => initialPeriod(rows, Date.now() / 1000));
   const [hover, setHover] = useState<number | null>(null);
   const bins = activityBins(rows, period, Date.now() / 1000);
   const peak = Math.max(1, ...bins.flatMap((b) => [b.opened, b.resolved]));
@@ -105,9 +105,9 @@ function Trend({ rows }: { rows: Item[] }) {
                 className="chart-tip"
                 style={{
                   transform:
-                    i < 2
+                    x(i) < 30
                       ? 'translateX(-10%)'
-                      : i >= bins.length - 2
+                      : x(i) > 70
                         ? 'translateX(-90%)'
                         : 'translateX(-50%)',
                 }}

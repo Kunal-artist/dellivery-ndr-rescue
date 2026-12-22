@@ -6,6 +6,14 @@ export const periods = [
   { label: 'Last 30 days', seconds: 259200, count: 11 },
 ];
 
+// Prefer the shortest period that includes the latest opening or resolution.
+export function initialPeriod(rows: Item[], now: number) {
+  if (!rows.length) return 0;
+  const latest = rows.reduce((t, r) => Math.max(t, r.opened, r.resolved ?? 0), 0);
+  const i = periods.findIndex((p) => now - latest <= p.seconds * (p.count - 1));
+  return i < 0 ? periods.length - 1 : i;
+}
+
 export function category(row: Item) {
   if (needsOps(row)) return 2;
   if (row.status === 'resolved') return 0;

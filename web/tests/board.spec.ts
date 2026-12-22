@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { activityBins, category } from '../src/activityData';
+import { activityBins, initialPeriod, category } from '../src/activityData';
 import type { Item } from '../src/data';
 
 test('activity intervals use the actual event times and respect the range', () => {
@@ -9,6 +9,10 @@ test('activity intervals use the actual event times and respect the range', () =
     { opened: now - 21600, resolved: null },
     { opened: now, resolved: now + 1 },
   ] as Item[];
+  expect(initialPeriod(rows, now)).toBe(0);
+  expect(initialPeriod(rows, now + 3600 * 12)).toBe(1);
+  expect(initialPeriod(rows, now + 86400 * 3)).toBe(2);
+  expect(initialPeriod(rows, now + 86400 * 9)).toBe(3);
   const data = activityBins(rows, 0, now);
   expect(data[0]).toMatchObject({ label: '06:00', opened: 1 });
   expect(data[5].resolved).toBe(1);
