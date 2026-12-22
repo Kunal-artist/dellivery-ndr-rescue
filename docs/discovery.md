@@ -15,7 +15,7 @@ Poll the transport management system (TMS) for failed attempts. Start a private 
 - Send one reminder after silence, then hand over. STOP suppresses contact immediately and triggers TMS opt-out. The desk can take over without competing with the bot.
 - Show messages, customer confirmation, write attempts and final status together. Keep personal details out of logs and AI inputs.
 
-Production WhatsApp onboarding, outbound calling, payment processing, refunds and routing changes are outside this pilot.
+Test optional voice after silence in the simulator or with one consenting trial device. Production WhatsApp onboarding, mass calling, payment processing, refunds and routing changes are outside this pilot.
 
 ## Four-week scorecard
 

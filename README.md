@@ -4,6 +4,8 @@ A five-day pilot to help customers fix failed COD deliveries in English, Hinglis
 
 **Current status** — Local pilot with chat, an ops desk, persistence, a scheduler and optional Gemini interpretation. Both evaluator routes have been exercised locally against the [hosted sandbox](https://d2fx6o52qv8n2b.cloudfront.net/). [Live verification](docs/tms-contract.md) covers five outcomes and a lost booking response. Public deployment is pending.
 
+**[Bonus demo](docs/bonus.md)** — Open Activity for trends and status drill-down. In the simulator choose New case → any issue → Demo voice call → View customer call before sending a reply. The browser plays offline prompts in four languages. The optional one-device phone trial is disabled by default.
+
 ## Run locally
 
 Use Python 3.11 and Node 24. From the root in PowerShell, run the following commands.
@@ -37,7 +39,7 @@ Gemini receives selected delivery words and limited state for uncertain messages
 
 ## How it works
 
-An HTTPX adapter polls a configured tenant and shares its rolling rate budget with interactive reads, checks and writes. A FastAPI service routes events through the same workflow used by the chat and the two evaluator hooks. Local multilingual parsing and a small character n-gram nearest-example classifier propose actions. Only explicit confirmation can authorize a business change. A Fernet-encrypted SQLite journal stores the request identity before dispatch. Retries reuse the original key. A background worker handles one reminder, handoff and unfinished writes. The React desk refreshes every three seconds.
+An HTTPX adapter polls a configured tenant and shares its rolling rate budget with interactive reads, checks and writes. A FastAPI service routes events through the same workflow used by the chat and the two evaluator hooks. Local multilingual parsing and a small character n-gram nearest-example classifier propose actions. Only explicit confirmation can authorize a business change. A Fernet-encrypted SQLite journal stores the request identity before dispatch. Retries reuse the original key. A background worker handles one reminder, optional voice outreach, handoff and unfinished writes. The React desk refreshes every three seconds.
 
 The ops console runs on the simulator when `TMS_API_KEY` is absent. With that key set it shows only that tenant. Setting `ENABLE_EVAL=true` independently enables the exact [evaluation contract](docs/pilot-design.md#fixed-evaluator-interface). Those hooks use the request's TMS key and the configured live origin, even when the desk displays synthetic data.
 

@@ -14,7 +14,7 @@ The [sandbox contract](tms-contract.md) has been exercised from the local servic
 
 - Use one operator token for the competition desk. Live customer records require stronger individual operator identities, retention controls, audit access and a review of platform logs before rollout. Rotate the token by replacing its value and restarting. Customer links are bearer capabilities in the URL fragment. They expire after one day.
 - The customer chat is a browser inbox. A posted opening counts as contacted. Actual reach, payment and delivery need downstream evidence. Use the operator link icon to open the customer side. The operator can take over, send reviewed templates in the current language and return control. Operator free text and arbitrary manual TMS mutations are disabled.
-- Delivery dates use Asia/Kolkata. The provisional morning, afternoon and evening cutoffs are 12:00, 17:00 and 21:00 IST. The desk uses +30 minutes for a single reminder and +90 minutes for handoff, allowing at least 60 minutes after a delayed reminder. A customer reply or operator claim cancels the silence timer.
+- Delivery dates use Asia/Kolkata. The provisional morning, afternoon and evening cutoffs are 12:00, 17:00 and 21:00 IST. The desk uses +30 minutes for a single reminder and +90 minutes for handoff, allowing at least 60 minutes after a delayed reminder. A customer reply or operator claim cancels the silence timer. The [optional voice flow](bonus.md) rings once at +60 minutes after uninterrupted silence. Voice defaults off on live tenants.
 - The simulator keeps TMS effects in memory. SQLite persists the application's encrypted case journal across restarts. Use the lost-response and crash tests for deterministic recovery demonstrations.
 
 ## Gemini
