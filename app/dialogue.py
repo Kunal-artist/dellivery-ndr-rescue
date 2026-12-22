@@ -10,15 +10,15 @@ from .language import detect, normalize_lang, say
 
 Reply = tuple[dict, str, str | None, dict | None]
 YES = (
-    r"(?:yes|yep|yeah|ok(?:ay)?|sure|correct|confirmed|confirm|absolutely|go ahead|"
+    r"(?:yes|yess|yep|yup|yeah|ok(?:ay)?|sure|correct|confirmed|confirm|absolutely|go ahead|"
     r"that's right|that is correct|looks good|sounds good|please proceed|please confirm|"
     r"yes i confirm|yes please do|yes that's correct|i confirm|please do|do it|"
     r"ha+n?(?: ji)?|hanji|haanji|ji|bilkul|theek hai|thik hai|sahi hai|kar do|kardo|"
     r"हाँ|हां|जी|ठीक है|सही है|कर दो|पुष्टि करता हूँ|पुष्टि करती हूँ|हाँ कर दीजिये|"
-    r"ஆம்|ஆமாம்|சரி|சரிதான்|உறுதி|உறுதி செய்கிறேன்|seri|👍)"
+    r"ஆம்|ஆமாம்|ஆமா|சரி|சரிதான்|உறுதி|உறுதி செய்கிறேன்|seri|sari|👍)"
     r"(?: (?:correct|please|pls|plz|thanks|thank you|confirm|confirmed|go ahead|do it|kr do|"
-    r"proceed|that'?s right|sahi hai|theek hai|thik hai|kar do|kardo|ji|haan|bilkul|"
-    r"हाँ|हां|सही है|ठीक है|जी|पक्का|कर दो|कर दीजिए|சரி|சரிதான்|உறுதி|செய்யுங்கள்|நன்றி|👍))*"
+    r"proceed|that'?s right|sahi hai|theek hai|thik hai|kar do|kar dena|kardo|ji|haan|pakka|bilkul|"
+    r"हाँ|हां|सही है|ठीक है|जी|पक्का|कर दो|कर दीजिए|சரி|சரிதான்|உறுதி|செய்யுங்கள்|பண்ணுங்க|நன்றி|👍))*"
 )
 # A repeated instruction can confirm only the corresponding pending action.
 CONFIRM_ACTION = {
@@ -32,7 +32,7 @@ STOP = (
     r"\b(?:don'?t|do not|never|stop) (?:send|sending) (?:me )?(?:any |any more |more |these )?(?:messages?|texts?|notifications?|sms|whatsapps?)\b|"
     r"\bstop (?:pinging|contacting|texting) me\b|"
     r"^(?:please |pls |plz |kindly |ok |just )?stop(?: now| please| pls| it| bhejna band karo| sending| forever)?$|"
-    r"\b(?:unsubscribe|opt[\s-]?out|remove me|do not contact|stop all|end chat|leave me alone)\b|"
+    r"\b(?:unsubscribe|opt (?:me |us )?out|opt[\s-]?out|remove me|do not contact|stop all|end chat|leave me alone)\b|"
     r"\b(?:stop|don'?t|do not|no more|never|quit|end)\s+(?:sending(?: me)? |your |these |the )?"
     r"(?:messages?|messaging|messag[ie]ng|text(?:s|ing)?|contact(?:ing)?|calls?|calling|sms|notifi\w*|whatsapp)\b|"
     r"(?:messages?|msgs?|sms|whatsapp|contact|call|bhejna) (?:bhejna |karna )?(?:band|bnd|mat|nahi (?:bhej|kar))|"
@@ -51,7 +51,9 @@ ABUSE = (
 )
 ESCALATE = (
     r"\b(?:wrong (?:phone )?number|galat number|wrong recipient)\b|गलत नंबर|தவறான எண்|"
-    r"\b(?:leave|hand|give|drop)\b.{0,45}\b(?:guard|neighbou?r|reception|security|watchman|doorstep|outside|gate)\b|"
+    r"\b(?:leave|hand|give|drop|deliver)\b.{0,45}\b(?:guard|neighbou?r|reception|security|watchman|doorstep|outside|gate|front desk|wife|husband|parents?|brother|sister|friend|colleague)\b|"
+    r"\b(?:different|another|other|new) city\b|\b(?:guard|watchman|security|neighbou?r|padosi) ko\b|"
+    r"(?:पड़ोसी|पडोसी|गार्ड|चौकीदार) को|(?:காவலரிடம்|அண்டை வீட்டில்|செக்யூரிட்டியிடம்)|"
     r"\b(?:agent|manager|representative|supervisor|customer (?:care|support)|"
     r"real person|human|call me|talk to someone|support team|insaan|kisi se baat)\b|"
     r"एजेंट|इंसान|किसी से बात|कॉल करो|முகவரிடம்|மனித|அழைக்கவும்"
@@ -87,7 +89,7 @@ PREPAID = (
     r"ஆன்லை|இணைப்பு|யுபிஐ|பணம் இல்லை"
 )
 ADDRESS = (
-    r"\b(?:address|house|flat|landmark|pincode|postal code|pin code|pin|near|ghar ka number|"
+    r"\b(?:address|house(?= (?:no|number|[a-z]?\d))|flat|landmark|pincode|postal code|pin code|pin|near|ghar ka number|"
     r"ke paas|gali|apartment|sector)\b|पता|मकान|पिनकोड|के पास|முகவரி|அருகில்|பின்கோடு"
 )
 SCHEDULE = (
@@ -104,7 +106,7 @@ AMOUNT = (
 # Reject the object of a negation, not the shipment. A new, explicit
 # delivery time in the same message can still start a fresh proposal.
 RETRACT = (
-    r"\b(?:(?:no|not a|not the) (?:returns?|cancellation|online|payment link|upi|prepaid)|"
+    r"\b(?:(?:no|no more|not a|not the) (?:returns?|cancellation|online|payment link|upi|prepaid)|"
     r"no need to (?:cancel|return|send (?:a |the )?link)|"
     r"(?:hold|pause|undo|stop) (?:the |my )?(?:return|cancellation|booking|payment)|"
     r"(?:don'?t|do not) want (?:it|this|the order) (?:returned|cancelled|canceled)|"
@@ -118,7 +120,21 @@ RETRACT = (
     r"(?:वापस|रद्द|भुगतान|ऑनलाइन|लिंक) (?:मत|नहीं)|"
     r"(?:ரத்து செய்ய|ஆன்லைன்|payment|upi|link) வேண்டாம்"
 )
+# Indecision cancels the previous approval target even if the model would
+# infer a specific action from an isolated word like "tomorrow" or "pay".
+UNDECIDED = (
+    r"\b(?:if(?! possible\b)|unless|maybe|might|may be|perhaps|unsure|not sure|undecided|"
+    r"let (?:me (?:think|check|decide)|you know)|need (?:more )?time to (?:think|decide)|"
+    r"will decide|i'll decide|agar|shayad|soch ke)\b|शायद|अगर|सोच कर|ஒருவேளை|முடிவு செய்து"
+)
+PAST_ABSENCE = (
+    r"\b(?:was|were) (?:out|away|unavailable|at work|not (?:at )?home)\b|"
+    r"\b(?:wasn|weren)'?t (?:at )?home\b|\b(?:nahi|nhi) (?:tha|thi|the)\b|"
+    r"नहीं (?:था|थी|थे)|இன்று வீட்டில் இல்லை"
+)
 HOLD = (
+    r"\bghar (?:par|pe|mein) (?:nahi|nhi)\b|"
+    r"மாட்டேன்|"
     r"\b(?:maybe|perhaps|not sure|let me (?:check|think)|hold on|only if|unless|guarantee|"
     r"can'?t|cannot|won'?t|wouldn'?t|don'?t|doesn'?t|do not|not available|unavailable|"
     r"out of town|no one (?:is |will be )?home|not home|not at home|too early|too late|"
@@ -317,12 +333,25 @@ def turn(
     if state.get("paused") and affirmative:
         return current, say(lang, "edit"), None, None
 
+    if re.search(UNDECIDED, norm):
+        return current, say(lang, "edit"), None, None
+
     positive, retracted = re.subn(RETRACT, " ", raw.lower())
     explicit_address = re.search(ADDRESS, norm)
-    schedule = slots.parse(positive, now, draft.get("date") if not explicit_address else None)
+    # A past absence can include a different time than the requested retry.
+    # Limit the split to time extraction. Retain all intent and safety checks.
+    timing = positive
+    clauses = re.split(r"[,;।]|\.\s+|\b(?:but|lekin)\b", positive, maxsplit=1)
+    if (
+        len(clauses) == 2
+        and re.search(PAST_ABSENCE, clauses[0])
+        and re.search(slots.token(slots.DAY), clauses[1])
+    ):
+        timing = clauses[1]
+    schedule = slots.parse(timing, now, draft.get("date") if not explicit_address else None)
     if retracted and not schedule:
         return current, say(lang, "edit"), None, None
-    if schedule and re.search(HOLD, positive):
+    if schedule and (re.search(HOLD, timing) or re.search(PAST_ABSENCE, timing)):
         return question("day", {}, "reattempt")
     if schedule.get("error"):
         current.update(flow="reattempt", draft={})
@@ -333,17 +362,15 @@ def turn(
     intent_text = slots.remove_rejected(positive) if schedule else positive
     refusal = re.search(RETURN, plain(intent_text))
     prepaid = re.search(PREPAID, plain(intent_text))
-    if (refusal or prepaid) and re.search(
-        r"\b(?:maybe|unless|only if|if|not sure|perhaps|let me check)\b", norm
-    ):
-        return clarify()
+    # The transport has no atomic multi-action endpoint. Ask the customer
+    # to choose before proposing any part of a compound instruction.
+    if sum(bool(v) for v in (refusal, prepaid, schedule, explicit_address)) > 1:
+        return current, say(lang, "multiple"), None, None
     if refusal:
-        if prepaid or schedule or "?" in raw:
+        if "?" in raw:
             return clarify()
         return propose("rto", {})
     if prepaid:
-        if schedule:
-            return clarify()
         return propose("prepaid", {})
 
     if explicit_address or (
@@ -365,7 +392,7 @@ def turn(
     partial = len(fields | schedule) < 2 and len(norm.split()) >= 3 and not affirmative
     if scheduling and not schedule and proposal:
         return question("day", {}, "reattempt")
-    if not schedule and re.search(HOLD, norm):
+    if not schedule and (re.search(HOLD, norm) or re.search(PAST_ABSENCE, norm)):
         return current, say(lang, "edit"), None, None
     if assist and not retracted and (not scheduling or partial):
         hint = assist(raw)

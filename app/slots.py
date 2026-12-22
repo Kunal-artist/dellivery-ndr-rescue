@@ -14,15 +14,17 @@ DAYS = (
 )
 SLOTS = {
     "morning": r"morning|mornin|mrng|mrnng|moring|subah|subha|subh|savera|सुबह|सवेरे|காலை|kaalai|before lunch",
-    "afternoon": r"afternoon|aftrnoon|aftnoon|noon|dopahar|dopehar|dupehar|dophar|दोपहर|மதியம்|மதியத்தில்",
+    "afternoon": r"afternoon|aftrnoon|aftnoon|aftrnun|aftrnon|noon|dopahar|dopehar|dupehar|dophar|dopher|दोपहर|மதியம்|மதியத்தில்",
     "evening": (
-        r"evening|evning|evenin|evng|eve|sha+m|शाम|மாலை|சாயங்காலம்|saayankalam|after (?:work|office)|"
+        r"evening|evning|evenin|evng|eve|sha+m|शाम|सायं|மாலை|சாயங்காலம்|சாயந்திரம்|saayankalam|saayanga+lam|after (?:work|office)|"
         r"(?:office|kaam) ke baad|काम के बाद|வேலை முடிந்(?:து பிறகு|ததும்)"
     ),
 }
+TOMORROW = r"tom{1,2}or{1,2}ow?|tom{1,2}or{1,2}w|tmr+w?|tmw|tmro|tomrw|2moro"
 RELATIVE = {
-    2: r"(?:the )?day after tomorrow|parso+n?|परसों?|नरसों|நாளை\s*மறுநாள்|naalai marunaal",
-    1: r"tom{1,2}or{1,2}ow?|tmr+w?|tmw|tmro|tomrw|2moro|kal|kl|कल|நாளை(?:க்கு)?|naalai|na?alaiku",
+    3: r"narso+n?|नरसों",
+    2: rf"(?:the )?day after (?:{TOMORROW})|pa?rso+n?|परसों?|நாளை\s*மறுநாள்|naalai marunaal",
+    1: rf"{TOMORROW}|kal|kl|कल|நாளை(?:க்கு)?|naalai|na?ala?iku",
     0: r"today|aaj|आज|இன்று|inniku",
     -1: r"yesterday|last week|next week|अगले हफ्ते|அடுத்த வாரம்",
 }

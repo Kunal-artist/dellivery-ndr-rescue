@@ -32,14 +32,14 @@ def detect(text: str, previous: str) -> str:
     if re.search("[\u0900-\u097f]", text):
         return "hi"
     if re.search(
-        r"\b(vanakkam|naalai|naalaiku|nalaiku|inniku|kaalai|saayankalam|veetla|venum|vendam|varunga)\b",
+        r"\b(vanakkam|naalai|na?ala?iku|saayanga+lam|inniku|kaalai|saayankalam|veetla|venum|vendam|varunga)\b",
         text,
     ):
         return "ta"
     if re.search(
-        r"\b(kal|kl|aaj|parso+n?|haan?|hanji|h[an]+ji|ji|nahi+|nhi|hai|hoon|hun|"
+        r"\b(kal|kl|aaj|pa?rso+n?|narso+n?|haan?|hanji|h[an]+ji|ji|nahi+|nhi|hai|hoon|hun|"
         r"bhai|bhaiya|kardo|karo|karna|chahiye|chahie|bhej\w*|aana|aao|aaoge|"
-        r"subah|shaam|sham|dopahar|ghar|kaise|kyun|kaun|kya|theek|sahi|batao|"
+        r"subah|shaam|sham|dopahar|dopher|ghar|kaise|kyun|kaun|kya|theek|sahi|batao|"
         r"lunga|mujhe|mera|wapas|vaapas|galat|bekaar|pagal|abhi|mat|maine|namaste|"
         r"namaskar|bataiye|meri|kab|kahan|kitne|paise|paisa|kijiye|dijiye|dena)\b",
         text,
@@ -238,6 +238,12 @@ COPY = {
         "Refund, discount ya free delivery offer nahi kar sakta. Dobara delivery karein ya return?",
         "रिफ़ंड, छूट या मुफ़्त डिलीवरी नहीं दे सकते। दोबारा डिलीवरी करें या वापस भेजें?",
         "பணத்தைத் திருப்பித் தரவோ, தள்ளுபடி அல்லது இலவச விநியோகம் வழங்கவோ முடியாது. மீண்டும் வரலாமா அல்லது திருப்பி அனுப்பலாமா?",
+    ),
+    "multiple": (
+        "I can make one change at a time. Which one should I handle first?",
+        "Ek baar mein ek hi change kar sakta hoon. Pehle kya badalna hai?",
+        "एक बार में एक ही बदलाव कर सकता हूँ। पहले क्या बदलना है?",
+        "ஒரு நேரத்தில் ஒரு மாற்றம் மட்டுமே செய்ய முடியும். முதலில் எதை மாற்ற வேண்டும்?",
     ),
     "redirect": (
         "I can only help with this delivery. Would you like to reschedule, update the address, pay online or return it?",
