@@ -280,3 +280,58 @@ for (const lang of ['hi', 'ta'])
     await expect(page.locator('.bubble').last()).toContainText(preview);
     await expect(page.locator('.failure')).toHaveCount(0);
   });
+
+test('failed opt-out remains in Needs ops with earlier shipment events and no takeover', async ({
+  page,
+}) => {
+  const current = await create(page);
+  const status = { status: 'stopped', sync_issue: true };
+  await page.route('**/api/ops', async (route) => {
+    const response = await route.fetch();
+    const inbox = await response.json();
+    Object.assign(
+      inbox.cases.find((item: Item) => item.id === current.id),
+      status,
+    );
+    await route.fulfill({ json: inbox });
+  });
+  await page.route('**/api/ops/' + current.id, (route) =>
+    route.fulfill({
+      json: {
+        ...current,
+        ...status,
+        related: [
+          {
+            attempt: 1,
+            status: 'closed',
+            timeline: [
+              { at: current.opened - 50, label: 'Superseded by a newer attempt', detail: '' },
+            ],
+          },
+        ],
+        operations: [{ action: 'opt_out', status: 'rejected', attempts: 1 }],
+      },
+    }),
+  );
+  await page.goto('/');
+  await page.getByRole('button', { name: /^Needs ops/ }).click();
+  const target = row(page, current.awb);
+  await expect(target).toContainText('Verify opt-out');
+  await target.click();
+  await expect(page.locator('.info')).toContainText('Contact is blocked locally');
+  await expect(page.getByRole('button', { name: 'Take over' })).toHaveCount(0);
+  await page.locator('.other-attempt summary').click();
+  await expect(page.locator('.other-attempt')).toContainText('Superseded by a newer attempt');
+});
+
+test('a customer can still opt out after a polite closure', async ({ page }) => {
+  const c = await create(page);
+  await page.goto('/chat#' + c.token);
+  await page.getByPlaceholder('Message').fill('Go to hell');
+  await page.getByRole('button', { name: 'Send message' }).click();
+  await expect(page.locator('.phone .foot')).toContainText('Closed');
+  await page.getByRole('button', { name: 'Stop future messages' }).click();
+  await expect(page.getByText('Opted out', { exact: true })).toBeVisible();
+  const detail = await (await page.request.get('/api/ops/' + c.id)).json();
+  expect(detail.operations.map((op: { action: string }) => op.action)).toEqual(['opt_out']);
+});

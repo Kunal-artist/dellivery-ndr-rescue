@@ -4,6 +4,26 @@ import { dateLabel, fmt, langs, reasons, states, outcomes, type Detail, type Inb
 import { DeliveryStatus, SyncStatus, type Delivery } from './sync';
 import { Transcript, Composer } from './Chat';
 
+function Events({ events }: { events: Detail['timeline'] }) {
+  return (
+    <ol>
+      {events.map(({ at, label, detail }, i) => (
+        <li
+          key={i}
+          className={/rejected|unavailable|lost|needed|not served/i.test(label) ? 'attention' : ''}
+        >
+          <b>{label}</b>
+          <small>
+            {dateLabel(at) !== 'Today' && dateLabel(at) + ', '}
+            {fmt(at)}
+            {detail && ' · ' + (outcomes[detail] || detail)}
+          </small>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 export function Information({ data: c }: { data: Detail }) {
   const [copied, setCopied] = useState(false);
   const rows = [
@@ -17,6 +37,12 @@ export function Information({ data: c }: { data: Detail }) {
   return (
     <aside className="info">
       <h2>Shipment timeline</h2>
+      {c.dispatch_review && ['needs_ops', 'human'].includes(c.status) && (
+        <div className="operation uncertain">
+          Check the previous attempt with dispatch before contacting the customer. Automatic booking
+          is paused.
+        </div>
+      )}
       {c.proposal && (
         <div className="pending">
           <b>Awaiting confirmation</b>
@@ -58,27 +84,23 @@ export function Information({ data: c }: { data: Detail }) {
               <span>Check dispatch history before any correction. Further writes are locked.</span>
             )}
             {op.status === 'rejected' && (
-              <span>Review the rejected instruction with dispatch.</span>
+              <span>
+                {op.action === 'opt_out'
+                  ? 'Contact is blocked locally. Verify suppression with dispatch.'
+                  : 'Review the rejected instruction with dispatch.'}
+              </span>
             )}
           </div>
         ))}
-      <ol>
-        {c.timeline.map(({ at, label, detail }, i) => (
-          <li
-            key={i}
-            className={
-              /rejected|unavailable|lost|needed|not served/i.test(label) ? 'attention' : ''
-            }
-          >
-            <b>{label}</b>
-            <small>
-              {dateLabel(at) !== 'Today' && dateLabel(at) + ', '}
-              {fmt(at)}
-              {detail && ' · ' + (outcomes[detail] || detail)}
-            </small>
-          </li>
-        ))}
-      </ol>
+      <Events events={c.timeline} />
+      {c.related?.map((item, index) => (
+        <details className="other-attempt" key={index}>
+          <summary>
+            Attempt {item.attempt} · {states[item.status]}
+          </summary>
+          <Events events={item.timeline} />
+        </details>
+      ))}
       <h3>Shipment details</h3>
       <dl>
         {rows.map(([key, value]) => (
@@ -132,7 +154,7 @@ export function Case({
 }) {
   const [info, setInfo] = useState(false);
   const [resolution, setResolution] = useState('');
-  const review = c.resolved !== null && c.status === 'human';
+  const review = (c.resolved !== null || c.dispatch_review) && c.status === 'human';
   const manual = c.status === 'human',
     available = ['active', 'needs_ops', 'human'].includes(c.status);
   return (
@@ -165,7 +187,7 @@ export function Case({
             disabled={busy || !!delivery.pending || (review && !resolution)}
             onClick={() => act(manual ? 'release' : 'claim', review ? resolution : 'ok')}
           >
-            {manual ? (c.resolved !== null ? 'Close follow-up' : 'Hand back') : 'Take over'}
+            {manual ? (review ? 'Close follow-up' : 'Hand back') : 'Take over'}
           </button>
         )}
         <button
@@ -201,7 +223,7 @@ export function Case({
           >
             <option value="">Choose verified outcome</option>
             <option>Dispatch confirmed correction</option>
-            <option>Customer kept original instruction</option>
+            {!c.dispatch_review && <option>Customer kept original instruction</option>}
           </select>
         </label>
       )}

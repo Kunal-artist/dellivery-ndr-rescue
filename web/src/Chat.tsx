@@ -175,7 +175,7 @@ export function Customer() {
                 )}
                 <div className="foot">
                   {states[chat.status]}
-                  {chat.status === 'resolved' && (
+                  {(chat.status === 'resolved' || chat.status === 'closed') && (
                     <button
                       disabled={delivery.pending?.text === 'STOP'}
                       onClick={() => send('STOP')}

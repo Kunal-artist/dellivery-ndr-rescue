@@ -743,6 +743,13 @@ dialog header button {
   padding: 0;
   margin-left: 4px;
 }
+.other-attempt summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 13px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
 .info ol {
   padding: 0;
   list-style: none;

@@ -1,18 +1,14 @@
 import { useState } from 'react';
 import { costs, langs, metrics, outcomes, type Item } from './data';
 
-export function Stats({ rows }: { rows: Item[] }) {
-  const { count, resolved, rate, median, cases } = metrics(rows);
+export function Stats({ rows, waiting }: { rows: Item[]; waiting: number }) {
+  const { count, resolved, rate, median } = metrics(rows);
   const cards = [
     ['Contacted', count, 'Contacted'],
     ['Resolved', resolved, 'Resolved'],
     ['Provisional rescue', rate === null ? '—' : rate.toFixed(1) + '%', 'Rescue %'],
     ['Median time to resolve', median === null ? '—' : Math.round(median) + ' min', 'Median'],
-    [
-      'Waiting for a person',
-      cases.filter((i) => i.status === 'needs_ops' || i.status === 'uncertain').length,
-      'Waiting',
-    ],
+    ['Waiting for a person', waiting, 'Waiting'],
   ] as const;
   return (
     <section className="stats" aria-label="Shipment metrics">

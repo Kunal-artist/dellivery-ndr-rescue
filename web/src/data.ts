@@ -19,6 +19,7 @@ export type Item = {
   outcome: string | null;
   contacted: boolean;
   replied: boolean;
+  sync_issue?: boolean;
   last: string;
 };
 export type Inbox = {
@@ -41,6 +42,8 @@ export type Detail = Item & {
   token: string;
   messages: Msg[];
   timeline: { at: number; label: string; detail: string }[];
+  dispatch_review?: boolean;
+  related?: { attempt: number; status: string; timeline: Detail['timeline'] }[];
   proposal: { action: string; payload: Record<string, string> } | null;
   operations: {
     attempts: number;
@@ -97,7 +100,7 @@ export const fmt = (t: number) => clock.format(t * 1000);
 export const day = (t: number) => calendar.format(t * 1000);
 export const dateLabel = (t: number) => (day(t) === day(Date.now() / 1000) ? 'Today' : day(t));
 export const needsOps = (i: Item) =>
-  ['needs_ops', 'human', 'uncertain', 'stopping'].includes(i.status);
+  !!i.sync_issue || ['needs_ops', 'human', 'uncertain', 'stopping'].includes(i.status);
 export const closed = (status: string) =>
   ['resolved', 'stopped', 'stopping', 'closed'].includes(status);
 

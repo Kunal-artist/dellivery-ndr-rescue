@@ -52,6 +52,7 @@ function priority(i: Item) {
 }
 function urgent(i: Item) {
   return (
+    i.sync_issue ||
     i.status === 'uncertain' ||
     i.status === 'stopping' ||
     (needsOps(i) && Date.now() / 1000 - i.updated >= 1800)
@@ -102,7 +103,9 @@ const ShipmentList = memo(function ShipmentList({
                   : i.outcome === 'rto'
                     ? 'RTO confirmed'
                     : outcomes[i.outcome]
-                : states[i.status]}
+                : i.status === 'stopped' && i.sync_issue
+                  ? 'Verify opt-out'
+                  : states[i.status]}
             </span>
             <small className={urgent(i) ? 'urgent' : ''}>
               …{i.awb.slice(-6)} · {age(i)}
@@ -366,7 +369,13 @@ function App() {
             {error && <button onClick={() => setError('')}>Dismiss</button>}
           </div>
         )}
-        <Stats rows={cohort} />
+        <Stats
+          rows={cohort}
+          waiting={
+            rows.filter((i) => i.status === 'needs_ops' || i.status === 'uncertain' || i.sync_issue)
+              .length
+          }
+        />
         {section === 0 ? (
           <Workspace
             queue={
@@ -461,7 +470,7 @@ function App() {
                     {i.contacted && !currentIds.has(i.id) ? ' · Historical' : ''}
                   </small>
                 </b>
-                <span>{i.last}</span>
+                <span>{i.sync_issue ? 'Verify TMS update' : i.last}</span>
                 <ChevronRight size={17} />
               </button>
             ))}
