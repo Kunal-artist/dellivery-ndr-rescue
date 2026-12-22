@@ -2,6 +2,7 @@
 
 import hashlib
 import os
+import re
 import secrets
 import socket
 import sys
@@ -135,6 +136,11 @@ def verify(key):
                     require(pin, "No serviceable test PIN")
                 start = api.post(routes, json=dict(awb=awb, tms_api_key=key))
                 require(start.status_code == 200 and start.json()["messages"], "Start failed")
+                script = {"hi": r"[\u0900-\u097f]", "ta": r"[\u0b80-\u0bff]"}.get(language)
+                if script:
+                    require(
+                        re.search(script, start.json()["messages"][0]["text"]), "Greeting script"
+                    )
                 path = routes + "/" + start.json()["conversation_id"] + "/messages"
                 for index, turn in enumerate(turns):
                     reply = api.post(path, json=dict(text=turn.format(pin=pin)))
@@ -142,6 +148,11 @@ def verify(key):
                         reply.status_code == 200 and reply.json()["messages"],
                         f"{event} turn failed ({reply.status_code})",
                     )
+                    if script:
+                        require(
+                            re.search(script, reply.json()["messages"][-1]["text"]),
+                            "Reply script",
+                        )
                     if index == 0 and event == "REATTEMPT_SCHEDULED":
                         initial = tms.shipment(key, awb)
                         require(

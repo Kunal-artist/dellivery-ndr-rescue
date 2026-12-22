@@ -439,7 +439,7 @@ function App() {
             }
             timeline={
               detail && detail.id === id ? (
-                <Information key={id} data={detail} />
+                <Information key={id} data={detail} demo={inbox.demo} />
               ) : (
                 <aside className="info">
                   <h2>Shipment timeline</h2>

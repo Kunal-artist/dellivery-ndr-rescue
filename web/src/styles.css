@@ -1339,3 +1339,46 @@ dialog p {
     padding: 8px;
   }
 }
+.pin-check {
+  margin: 12px 0;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 9px 12px;
+  font-size: 14px;
+}
+.pin-check summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.pin-check small {
+  color: var(--muted);
+}
+.pin-check form {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0 0;
+}
+.pin-check input {
+  min-width: 0;
+  width: 100%;
+  padding: 6px 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.pin-check button {
+  background: #28635d;
+  color: white;
+  padding: 7px 12px;
+  border-radius: 6px;
+}
+.pin-check [role='status']:not(:empty) {
+  margin-top: 8px;
+  font-weight: 600;
+}
+.pin-check .served {
+  color: #16734e;
+}
+.pin-check .unserved,
+.pin-check .error {
+  color: #a53439;
+}

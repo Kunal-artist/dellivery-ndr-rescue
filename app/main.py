@@ -42,6 +42,10 @@ class ChatText(Text):
     expected_version: int | None = Field(default=None, ge=1)
 
 
+class Pin(Body):
+    pincode: str = Field(pattern=r"^[1-9][0-9]{5}$")
+
+
 class CallAction(Text):
     lang: str | None = Field(default=None, pattern="^(en|hinglish|hi|ta)$")
 
@@ -71,6 +75,7 @@ def create_app(live=None):
     enabled = os.getenv("ENABLE_EVAL", "").lower() == "true"
     if (key or os.getenv("RAILWAY_ENVIRONMENT") or os.getenv("RENDER")) and len(token) < 16:
         raise RuntimeError("Set OPS_TOKEN to a long random value for live or hosted use.")
+    owns_live = live is None
     live = live or Tms(
         os.getenv("TMS_BASE_URL", BASE_URL),
         quota_path=home / "quota.sqlite",
@@ -130,8 +135,14 @@ def create_app(live=None):
             stop.set()
             for thread in threads:
                 thread.join(timeout=1)
-            if gemini:
-                gemini.http.close()
+            # Do not close injected transports, or race a worker finishing a request.
+            if not any(thread.is_alive() for thread in threads):
+                if simulator:
+                    desk.tms.close()
+                if owns_live:
+                    live.close()
+                if gemini:
+                    gemini.http.close()
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -268,6 +279,10 @@ def create_app(live=None):
         ndr = demo.shipment(reason=body.reason, lang=body.lang)
         simulator.events[ndr["awb"]] = ndr
         return {"id": desk.start(key, ndr)["id"]}
+
+    @app.post("/api/ops/serviceability", dependencies=[Depends(authorize)])
+    def check_pin(body: Pin):
+        return {"serviceable": desk.tms.serviceable(key, body.pincode), "demo": bool(simulator)}
 
     @app.get("/api/ops/{cid}", dependencies=[Depends(authorize)])
     def get_case(cid: str):

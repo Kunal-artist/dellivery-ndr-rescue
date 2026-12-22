@@ -1,6 +1,16 @@
 import { useState } from 'react';
 import { PhoneCall, ArrowLeft, Check, Copy, ExternalLink, Info, X } from 'lucide-react';
-import { dateLabel, fmt, langs, reasons, states, outcomes, type Detail, type Inbox } from './data';
+import {
+  api,
+  dateLabel,
+  fmt,
+  langs,
+  reasons,
+  states,
+  outcomes,
+  type Detail,
+  type Inbox,
+} from './data';
 import { DeliveryStatus, SyncStatus, type Delivery } from './sync';
 import { Transcript, Composer } from './Chat';
 
@@ -24,7 +34,63 @@ function Events({ events }: { events: Detail['timeline'] }) {
   );
 }
 
-export function Information({ data: c }: { data: Detail }) {
+function PinCheck({ demo }: { demo: boolean }) {
+  const [pin, setPin] = useState('');
+  const [result, setResult] = useState<'idle' | 'pending' | 'served' | 'unserved' | 'error'>(
+    'idle',
+  );
+  const pending = result === 'pending';
+  return (
+    <details className="pin-check">
+      <summary>Check pincode</summary>
+      <small>{demo ? 'Simulator · test PINs only' : 'Live courier coverage'}</small>
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (pending || !/^[1-9][0-9]{5}$/.test(pin)) return;
+          setResult('pending');
+          try {
+            const data = await api<{ serviceable: boolean; demo: boolean }>('ops/serviceability', {
+              pincode: pin,
+            });
+            if (data.demo !== demo || typeof data.serviceable !== 'boolean') throw new Error();
+            setResult(data.serviceable ? 'served' : 'unserved');
+          } catch {
+            setResult('error');
+          }
+        }}
+      >
+        <input
+          aria-label="Pincode"
+          autoComplete="off"
+          inputMode="numeric"
+          maxLength={6}
+          placeholder="6-digit PIN"
+          value={pin}
+          disabled={pending}
+          onChange={(e) => {
+            setResult('idle');
+            setPin(e.target.value.replace(/[^0-9]/g, ''));
+          }}
+        />
+        <button disabled={pending || !/^[1-9][0-9]{5}$/.test(pin)}>Check</button>
+      </form>
+      <div role="status" className={result}>
+        {
+          {
+            pending: 'Checking coverage…',
+            served: 'Delivery available',
+            unserved: 'Outside delivery area',
+            error: 'Coverage unavailable. Try again.',
+            idle: '',
+          }[result]
+        }
+      </div>
+    </details>
+  );
+}
+
+export function Information({ data: c, demo }: { data: Detail; demo: boolean }) {
   const [copied, setCopied] = useState(false);
   const rows = [
     ['AWB', c.awb],
@@ -92,6 +158,7 @@ export function Information({ data: c }: { data: Detail }) {
             )}
           </div>
         ))}
+      <PinCheck demo={demo} />
       <Events events={c.timeline} />
       {c.related?.map((item, index) => (
         <details className="other-attempt" key={index}>
