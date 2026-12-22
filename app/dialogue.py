@@ -12,22 +12,25 @@ Reply = tuple[dict, str, str | None, dict | None]
 YES = (
     r"(?:yes|yep|yeah|ok(?:ay)?|sure|correct|confirmed|confirm|absolutely|go ahead|"
     r"that's right|that is correct|looks good|sounds good|please proceed|please confirm|"
-    r"yes i confirm|yes please do|yes that's correct|i confirm|please do|do it|book it|"
+    r"yes i confirm|yes please do|yes that's correct|i confirm|please do|do it|"
     r"ha+n?(?: ji)?|hanji|haanji|ji|bilkul|theek hai|thik hai|sahi hai|kar do|kardo|"
     r"हाँ|हां|जी|ठीक है|सही है|कर दो|पुष्टि करता हूँ|पुष्टि करती हूँ|हाँ कर दीजिये|"
     r"ஆம்|ஆமாம்|சரி|சரிதான்|உறுதி|உறுதி செய்கிறேன்|seri|👍)"
-    r"(?: (?:correct|please|pls|plz|thanks|thank you|confirm|confirmed|go ahead|do it|book it|kr do|"
+    r"(?: (?:correct|please|pls|plz|thanks|thank you|confirm|confirmed|go ahead|do it|kr do|"
     r"proceed|that'?s right|sahi hai|theek hai|thik hai|kar do|kardo|ji|haan|bilkul|"
-    r"हाँ|हां|सही है|ठीक है|जी|कर दो|कर दीजिए|சரி|சரிதான்|உறுதி|செய்யுங்கள்|நன்றி|👍))*"
+    r"हाँ|हां|सही है|ठीक है|जी|पक्का|कर दो|कर दीजिए|சரி|சரிதான்|உறுதி|செய்யுங்கள்|நன்றி|👍))*"
 )
 # A repeated instruction can confirm only the corresponding pending action.
 CONFIRM_ACTION = {
-    "rto": r"return (?:it|this)|send it back|cancel (?:it|this)|wapas bhej do|वापस भेज(?:ें| दो| दीजिए)|திருப்பி அனுப்பவும்",
-    "prepaid": r"send (?:the |a )?link|link bhej do|लिंक भेजें|அனுப்புங்கள்",
-    "reattempt": r"reschedule it|book the slot|schedule it|डिलीवरी कर दें",
+    "rto": r"return (?:it|this)|send it back|cancel (?:it|this)|wapas bhej do|वापस भेज(?:ें|ो| दो| दीजिए)|திருப்பி அனுப்பவும்",
+    "prepaid": r"send (?:me )?(?:the |a )?(?:payment )?link|link bhej (?:do|dena)|लिंक भेजें|(?:இணைப்பை )?அனுப்புங்கள்",
+    "reattempt": r"reschedule it|book (?:it|the slot)|schedule it|डिलीवरी कर दें|அனுப்புங்க(?:ள்)?",
 }
 NO = r"no|nope|no thanks|not now|wait|nahi|nhi|nahi ji|नहीं|नही|ना|இல்லை"
 STOP = (
+    r"^(?:please )?s t o p$|"
+    r"\b(?:don'?t|do not|never|stop) (?:send|sending) (?:me )?(?:any |any more |more |these )?(?:messages?|texts?|notifications?|sms|whatsapps?)\b|"
+    r"\bstop (?:pinging|contacting|texting) me\b|"
     r"^(?:please |pls |plz |kindly |ok |just )?stop(?: now| please| pls| it| bhejna band karo| sending| forever)?$|"
     r"\b(?:unsubscribe|opt[\s-]?out|remove me|do not contact|stop all|end chat|leave me alone)\b|"
     r"\b(?:stop|don'?t|do not|no more|never|quit|end)\s+(?:sending(?: me)? |your |these |the )?"
@@ -53,6 +56,13 @@ ESCALATE = (
     r"real person|human|call me|talk to someone|support team|insaan|kisi se baat)\b|"
     r"एजेंट|इंसान|किसी से बात|कॉल करो|முகவரிடம்|மனித|அழைக்கவும்"
 )
+PAYMENT_DISPUTE = (
+    r"\b(?:(?:already |i |i have |i've )paid|paid (?:already|twice|by|via|using)|"
+    r"(?:money|cash|amount|account|payment) (?:has been |was |is )?(?:debited|deducted|taken|charged)|"
+    r"charged twice|(?:pay|payment|bhugtan) kar (?:diya|chuka|chuki))\b|"
+    r"(?:भुगतान|पेमेंट|पैसे).{0,24}(?:चुका|चुकी|दिया|कट गए)|"
+    r"(?:ஏற்கனவே.{0,32}(?:செலுத்த|கட்டி)|பணம் செலுத்திவிட்டேன்)"
+)
 CONCESSION = (
     r"refund|discount|cash\s?back|compensat|coupon|free (?:delivery|shipping|gift)|waive|"
     r"money back|reduce (?:the )?price|% ?off|paisa wapas|paise wapas|chhoot|muft|"
@@ -66,7 +76,7 @@ RETURN = (
     r"never (?:placed|ordered|made)|didn'?t (?:place|order)|did not (?:place|order)|not ordered|"
     r"don'?t want|do not want|no longer (?:need|want)|not mine|not my order|"
     r"n(?:a)?hi+ chahi\w*|chahi\w* n(?:a)?hi|wa+pas|va+pas|order (?:hi )?n(?:a)?hi kiya)\b|"
-    r"रद्द|वापस|नहीं चाहिए|ऑर्डर (?:ही )?नहीं|ऑर्डर (?:मैंने )?नहीं किया|कैंसिल|"
+    r"रद्द|वापस|नहीं चाहिए|(?:ऑर्डर|आर्डर) (?:ही )?नहीं|ऑर्डर (?:मैंने )?नहीं किया|कैंसिल|"
     r"ரத்து|திருப்பி|வேண்டாம்|ஆர்டர் (?:செய்யவில்லை|பண்ணவில்லை)"
 )
 PREPAID = (
@@ -142,18 +152,24 @@ def is_stop(text: str) -> bool:
     return bool(re.search(STOP, plain(stripped)))
 
 
+def confirms(norm: str, action: str | None) -> bool:
+    """Action-specific words cannot approve a different pending change."""
+    if re.fullmatch(YES, norm):
+        return True
+    if action not in CONFIRM_ACTION:
+        return False
+    instruction = CONFIRM_ACTION[action]
+    return bool(re.fullmatch(rf"(?:(?:{YES}|please|pls) )?(?:{instruction})", norm))
+
+
 def acknowledgement(text: str, outcome: str) -> bool:
     """A duplicate confirmation or simple thanks should not reopen a verified case."""
     norm = plain(clean(text))
     return bool(
-        re.fullmatch(YES, norm)
+        confirms(norm, outcome)
         or re.fullmatch(
             r"(?:thanks|thank you|thank u|thx|ty|shukriya|dhanyavaad|धन्यवाद|शुक्रिया|நன்றி)(?: [🙏👍])?",
             norm,
-        )
-        or (
-            outcome in CONFIRM_ACTION
-            and re.fullmatch(rf"{YES} (?:{CONFIRM_ACTION[outcome]})", norm)
         )
     )
 
@@ -252,6 +268,7 @@ def turn(
     for pattern, action in (
         (ABUSE, "close_politely"),
         (ESCALATE, "handoff"),
+        (PAYMENT_DISPUTE, "handoff"),
         (CONCESSION, "no_promise"),
     ):
         if re.search(pattern, norm):
@@ -275,17 +292,18 @@ def turn(
 
     # Only a complete, affirmative utterance may confirm. Corrections must
     # create a fresh proposal and invalidate the previous approval target.
-    if proposal and re.fullmatch(YES, norm) and "?" in raw:
-        return propose(proposal["action"], proposal["payload"])
-    affirmative = bool(re.fullmatch(YES, norm)) and "?" not in raw
-    if proposal and proposal["action"] in CONFIRM_ACTION and "?" not in raw:
-        rest = CONFIRM_ACTION[proposal["action"]]
-        affirmative |= bool(re.fullmatch(rf"{YES} (?:{rest})", norm))
+    affirmative = confirms(norm, proposal["action"] if proposal else None)
+    if affirmative and "?" in raw:
+        if proposal:
+            return propose(proposal["action"], proposal["payload"])
+        return clarify()
     if proposal and affirmative:
         action, fields = proposal["action"], proposal["payload"]
         if action == "reattempt" and not slots.available(fields, now):
             return question("day", {}, "reattempt")
         return current, "", action, fields
+    if re.fullmatch(r"(?:yes )?book (?:it|the slot)", norm):
+        return question("day", {}, "reattempt")
     if affirmative and state.get("wanted"):
         return question(state["wanted"], draft, flow)
     if affirmative and reason in {"COD_NOT_READY", "ADDRESS_ISSUE"}:

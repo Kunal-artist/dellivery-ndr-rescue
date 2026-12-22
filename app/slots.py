@@ -16,7 +16,7 @@ SLOTS = {
     "morning": r"morning|mornin|mrng|mrnng|moring|subah|subha|subh|savera|सुबह|सवेरे|காலை|kaalai|before lunch",
     "afternoon": r"afternoon|aftrnoon|aftnoon|noon|dopahar|dopehar|dupehar|dophar|दोपहर|மதியம்|மதியத்தில்",
     "evening": (
-        r"evening|evning|evenin|evng|eve|sha+m|शाम|மாலை|saayankalam|after (?:work|office)|"
+        r"evening|evning|evenin|evng|eve|sha+m|शाम|மாலை|சாயங்காலம்|saayankalam|after (?:work|office)|"
         r"(?:office|kaam) ke baad|काम के बाद|வேலை முடிந்(?:து பிறகு|ததும்)"
     ),
 }
@@ -81,6 +81,12 @@ def parse(text: str, now: datetime, draft_date: str | None = None) -> dict:
     # The TMS accepts periods only. Never fall back to a prior slot when the
     # customer supplies a range, an ambiguous hour or an exact-time constraint.
     requested = list(CLOCK.finditer(text))
+    if requested and re.search(
+        rf"(?:\b(?:not|except|avoid|no) (?:at )?{CLOCK.pattern}|"
+        rf"{CLOCK.pattern} (?:nahi|nhi|नहीं|வேண்டாம்))",
+        text,
+    ):
+        return {"error": "choose"}
     if len(requested) > 1 or (
         requested
         and re.search(

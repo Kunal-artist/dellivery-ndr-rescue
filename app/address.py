@@ -14,6 +14,38 @@ LABEL = r"(?:\bpin\s*(?:code)?\b|postal code|zip|पिनकोड|पिन|�
 
 def extract(text: str, fields: dict, wanted: str | None, serviceable) -> tuple[dict, str | None]:
     out = fields.copy()
+    if re.search(
+        r"\bno (?:nearby )?landmark|(?:don'?t|do not) (?:have|know) (?:a |the )?landmark|"
+        r"landmark (?:nahi|nhi|not available)|लैंडमार्क नहीं|அடையாளம் இல்லை",
+        text,
+        re.I,
+    ) or (
+        wanted == "landmark"
+        and re.fullmatch(
+            r"no idea|none|n/?a|i (?:do not|don'?t) know|pata nahi|पता नहीं|தெரியாது",
+            text.strip(" .!"),
+            re.I,
+        )
+    ):
+        out.pop("landmark", None)
+        return out, "landmark"
+    # A unit-number correction must not discard the previously supplied street.
+    unit = re.fullmatch(
+        r"(?:(?:my|the|actually|sorry) )?(flat|house|apt|plot)(?: (?:number|no\.?))?"
+        r"(?: is| should be| to)? ([a-z]?\d[\w/-]*)(?: instead)?[.!]?",
+        text,
+        re.I,
+    )
+    if unit and out.get("line1"):
+        line, n = re.subn(
+            rf"^({unit[1]}(?: (?:number|no\.?))? )[a-z]?\d[\w/-]*(?=,|\s|$)",
+            lambda m: m[1] + unit[2],
+            out["line1"],
+            flags=re.I,
+        )
+        if n:
+            out["line1"] = line
+            text = ""
     text = re.sub(r"^(?:no|nahi|नहीं|இல்லை)[,!:]\s+", "", text, flags=re.I)
     # Normalise a split Indian PIN only in a PIN position. Never join house numbers.
     text = re.sub(
