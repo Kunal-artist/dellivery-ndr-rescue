@@ -9,6 +9,8 @@
 !web/tsconfig.json
 !web/src/
 !web/src/*
+!web/src/fonts/
+!web/src/fonts/*
 **/__pycache__/
 **/*.pyc
 **/node_modules

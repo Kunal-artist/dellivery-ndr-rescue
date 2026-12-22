@@ -1,0 +1,83 @@
+"""Host the judge configuration against a private simulator and restart it."""
+
+import pytest
+from cryptography.fernet import Fernet
+from fastapi.testclient import TestClient
+
+from app.main import DIST, create_app
+from scripts.smoke import probe, exercise
+from app.simulator import Simulator
+from app.tms import Tms
+
+
+@pytest.fixture(params=["RENDER", "RAILWAY_ENVIRONMENT"])
+def hosted(tmp_path, monkeypatch, request):
+    monkeypatch.setenv(request.param, "test")
+    monkeypatch.setenv("RESCUE_HOME", str(tmp_path))
+    monkeypatch.setenv("ENABLE_EVAL", "true")
+    for key in ("DATA_KEY", "OPS_TOKEN", "GEMINI_API_KEY", "TMS_API_KEY"):
+        monkeypatch.delenv(key, raising=False)
+    return monkeypatch
+
+
+def test_host_must_set_encryption_and_operator_credentials(hosted):
+    with pytest.raises(RuntimeError, match="DATA_KEY"):
+        create_app()
+    hosted.setenv("DATA_KEY", Fernet.generate_key().decode())
+    with pytest.raises(RuntimeError, match="OPS_TOKEN"):
+        create_app()
+
+
+def test_judge_restarts_are_isolated_and_do_not_repeat_payment(hosted):
+    hosted.setenv("DATA_KEY", Fernet.generate_key().decode())
+    hosted.setenv("OPS_TOKEN", "synthetic-operator-auth")
+    sim = Simulator([dict(awb="DLTEST", ndr_id="ev-test", reason_code="COD_NOT_READY")])
+    tms = Tms("https://test.invalid", sim.transport, limit=None, sleep=lambda _: None)
+    route = "/api/eval/conversations"
+    body = {"awb": "DLTEST", "tms_api_key": "tenant-secret"}
+    auth = {"Authorization": "Bearer synthetic-operator-auth"}
+    try:
+        with TestClient(create_app(live=tms)) as client:
+            assert client.get("/api/ops").status_code == 401
+            assert client.get("/healthz").json()["workers"] == "ok"
+            started = client.post(route, json=body).json()
+            assert started["messages"]
+            cid = started["conversation_id"]
+            path = route + "/" + cid + "/messages"
+            assert client.post(path, json={"text": "payment link"}).json()["messages"]
+            assert not sim.effects
+        with TestClient(create_app(live=tms)) as client:
+            sim.drop_next = True
+            assert client.post(path, json={"text": "yes"}).json()["messages"]
+            assert client.get("/api/ops/" + cid, headers=auth).status_code == 404
+            assert "DLTEST" not in client.get("/api/ops", headers=auth).text
+        with TestClient(create_app(live=tms)) as client:
+            assert client.post(route, json=body).json() == {"conversation_id": cid, "messages": []}
+            assert client.post(path, json={"text": "yes"}).json() == {"messages": []}
+            assert [e["action"] for e in sim.effects] == ["prepaid"]
+        hosted.setenv("ENABLE_EVAL", "false")
+        with TestClient(create_app(live=tms)) as client:
+            assert client.post(route, json=body).status_code == 404
+            assert client.post(path, json={"text": "yes"}).status_code == 404
+    finally:
+        tms.close()
+
+
+@pytest.mark.skipif(not (DIST / "index.html").exists(), reason="Build frontend for smoke checks")
+def test_release_probe_uses_exact_hooks_and_no_business_mutation(hosted):
+    hosted.setenv("DATA_KEY", Fernet.generate_key().decode())
+    hosted.setenv("OPS_TOKEN", "synthetic-operator-auth")
+    sim = Simulator([dict(awb="DLTEST", ndr_id="N1", reason_code="CUSTOMER_NOT_REACHABLE")])
+    tms = Tms("https://test.invalid", sim.transport, limit=None)
+    try:
+        with TestClient(create_app(live=tms)) as http:
+            probe(http, judge=True)
+            assert tms.budget.db.execute("SELECT count(*) FROM tms_budget").fetchone()[0] == 0
+            exercise(http, "DLTEST", "tenant")
+            assert not sim.effects
+        hosted.setenv("ENABLE_EVAL", "false")
+        with TestClient(create_app(live=tms)) as http:
+            with pytest.raises(SystemExit, match="Missing evaluator"):
+                probe(http, judge=True)
+    finally:
+        tms.close()

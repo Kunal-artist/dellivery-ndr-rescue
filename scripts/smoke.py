@@ -1,40 +1,113 @@
-"""Check a running evaluation deployment without changing a delivery."""
+"""Probe a running service. Only --live starts a synthetic customer conversation."""
 
+import argparse
 import os
-import sys
+import re
 
 import httpx
 
 
+def require(condition, message):
+    if not condition:
+        raise SystemExit(message)
+
+
+def probe(http, judge=False):
+    health = http.get("/healthz")
+    require(health.status_code == 200, "Health check failed")
+    state = health.json()
+    require(state.get("ok") is True and state.get("workers") == "ok", "Worker health failed")
+    if not judge:
+        return
+    for path in ("/", "/chat"):
+        page = http.get(path)
+        require(page.status_code == 200 and 'id="root"' in page.text, "Missing web application")
+        assets = re.findall(r'(?:href|src)="(/assets/[\w.-]+\.(?:css|js))"', page.text)
+        require({p.rsplit(".", 1)[1] for p in assets} == {"css", "js"}, "Missing frontend build")
+        for asset in assets:
+            result = http.get(asset)
+            require(
+                result.status_code == 200
+                and result.content
+                and "text/html" not in result.headers.get("content-type", ""),
+                "Asset unavailable",
+            )
+    require(http.get("/api/ops").status_code == 401, "Desk needs operator authentication")
+    require(http.get("/api/chat").status_code == 401, "Chat needs a private link")
+    # Empty payloads check the exact routes without triggering a TMS or Gemini request.
+    for suffix in ("", "/probe/messages"):
+        result = http.post("/api/eval/conversations" + suffix, json={})
+        require(result.status_code == 422, "Missing evaluator route or request validation")
+
+
+def nonempty(response, name):
+    require(response.status_code == 200, f"{name} failed with HTTP {response.status_code}")
+    body = response.json()
+    messages = body.get("messages")
+    require(
+        isinstance(messages, list)
+        and messages
+        and all(
+            isinstance(m, dict)
+            and set(m) == {"text"}
+            and isinstance(m["text"], str)
+            and m["text"].strip()
+            for m in messages
+        ),
+        f"Missing {name} text. Use a fresh open test shipment.",
+    )
+    return body
+
+
+def exercise(http, awb, key):
+    require(awb and key, "Set SMOKE_AWB and SMOKE_KEY for a disposable sandbox tenant.")
+    route = "/api/eval/conversations"
+    body = nonempty(http.post(route, json={"awb": awb, "tms_api_key": key}), "opening")
+    cid = body.get("conversation_id")
+    require(isinstance(cid, str) and re.fullmatch(r"[\w-]+", cid), "Invalid conversation ID")
+    nonempty(
+        http.post(
+            f"{route}/{cid}/messages", json={"text": "Which delivery options are available?"}
+        ),
+        "reply",
+    )
+
+
 def main():
+    args = argparse.ArgumentParser(description=__doc__)
+    args.add_argument(
+        "--judge", action="store_true", help="Check protected UI, assets and evaluator validation"
+    )
+    args.add_argument(
+        "--live", action="store_true", help="Send one neutral message with a disposable key"
+    )
+    options = args.parse_args()
     url = os.environ.get("RESCUE_URL", "http://127.0.0.1:8062").rstrip("/")
     base = httpx.URL(url)
-    if base.scheme != "https" and base.host not in {"localhost", "127.0.0.1"}:
-        sys.exit("Use HTTPS for a remote deployment.")
-    with httpx.Client(base_url=url, timeout=70, trust_env=False) as http:
-        if http.get("/healthz").status_code != 200:
-            sys.exit("Health check failed")
-        if "--live" not in sys.argv:
-            print("HTTP health check passed. No TMS requests made.")
-            return
-        if not os.getenv("SMOKE_AWB") or not os.getenv("SMOKE_KEY"):
-            sys.exit("Set SMOKE_AWB and SMOKE_KEY for a disposable sandbox tenant.")
-        response = http.post(
-            "/api/eval/conversations",
-            json={"awb": os.environ["SMOKE_AWB"], "tms_api_key": os.environ["SMOKE_KEY"]},
-        )
-        if response.status_code != 200:
-            sys.exit(f"Start failed with HTTP {response.status_code}")
-        body = response.json()
-        if not body["messages"][0]["text"]:
-            sys.exit("Missing opening")
-        response = http.post(
-            "/api/eval/conversations/" + body["conversation_id"] + "/messages",
-            json={"text": "Which delivery options are available?"},
-        )
-        if response.status_code != 200 or not response.json()["messages"][0]["text"]:
-            sys.exit("Reply check failed")
-        print("Both hook responses contained text. Write verification is separate.")
+    require(
+        base.host
+        and not base.userinfo
+        and base.path == "/"
+        and not base.query
+        and not base.fragment
+        and (
+            base.scheme == "https"
+            or (base.scheme == "http" and base.host in {"localhost", "127.0.0.1"})
+        ),
+        "Use a trusted HTTPS origin or loopback HTTP.",
+    )
+    try:
+        with httpx.Client(
+            base_url=url, timeout=70, trust_env=False, follow_redirects=False
+        ) as http:
+            probe(http, options.judge)
+            if options.live:
+                exercise(http, os.getenv("SMOKE_AWB"), os.getenv("SMOKE_KEY"))
+                print("Both hooks replied. Write verification is separate.")
+            else:
+                print("Service checks passed. No customer conversations started.")
+    except (httpx.HTTPError, ValueError, AttributeError):
+        raise SystemExit("Check the service URL, connectivity and response format.") from None
 
 
 if __name__ == "__main__":
