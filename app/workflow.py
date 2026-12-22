@@ -118,7 +118,17 @@ def retire(cases, now, status, reason):
 
 
 class Workflow:
-    def __init__(self, store: Store, tms: Tms, clock=time.time, *, gemini=None, voice_key=None):
+    def __init__(
+        self,
+        store: Store,
+        tms: Tms,
+        clock=time.time,
+        *,
+        gemini=None,
+        voice_key=None,
+        trial_phone=None,
+    ):
+        self.trial_phone = trial_phone
         self.gemini = gemini
         self.starts = threading.Lock()
         self.store, self.tms, self.clock = store, tms, clock
@@ -448,6 +458,31 @@ class Workflow:
         event(c, now, "Voice call started", "Customer chat")
         self.store.save(c)
 
+    def _outbound(self, c, now):
+        phone = self.trial_phone
+        if phone is None or phone.awb != c["ndr"]["awb"]:
+            self._ring(c, now)
+            return
+        # A lost response must never cause a second phone call, including after
+        # a process restart or if the same shipment gets a new NDR.
+        previous = self.store.shipment_cases(c["tenant"], phone.awb)
+        if any(old.get("phone_attempted") for old in previous):
+            self._ring(c, now)
+            return
+        c.setdefault("reminded_at", c["updated"])
+        c["phone_attempted"] = True
+        c["call"] = dict(status="unverified", trial=True)
+        event(c, now, "Trial phone call reserved", "Do not redial")
+        self.store.save(c)
+        result = phone.submit()
+        event(c, self.clock(), "Trial phone call " + result)
+        if result in ("blocked", "rejected"):
+            # No phone call was accepted. The in-app call is still available.
+            self._ring(c, self.clock())
+            return
+        c["call"]["status"] = result
+        self.store.save(c)
+
     def demo_call(self, cid, expected_version):
         # Simulator-only shortcut. The API never routes this to a phone provider.
         with self._lock(self.store.read(cid)["contact"]):
@@ -470,6 +505,7 @@ class Workflow:
                 c["status"] != "active"
                 or self._blocked(c)
                 or not call
+                or call.get("trial")
                 or now >= call["expires"]
                 or c["tenant"] != self.voice_tenant
             ):
@@ -532,7 +568,7 @@ class Workflow:
                     end_call(c, now)
                     event(c, now, "No reply · sent to desk")
                 elif c["reminded"] and 1800 <= since < 3600 and self._can_call(c):
-                    self._ring(c, now)
+                    self._outbound(c, now)
                     continue
                 else:
                     continue

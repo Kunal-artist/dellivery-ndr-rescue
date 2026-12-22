@@ -58,7 +58,7 @@ def summary(case):
 
 def call_state(case):
     call = case.get("call")
-    if call and case["status"] == "active":
+    if call and case["status"] == "active" and not call.get("trial"):
         return {key: call[key] for key in ("status", "lang", "expires")}
     return None
 

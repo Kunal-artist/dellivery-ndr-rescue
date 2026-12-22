@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field, ConfigDict
 
 from . import demo, views
 from .gemini import Gemini
+from .phone import TrialPhone
 from .simulator import Simulator
 from .store import Store, Stale
 from .tms import Tms, TmsError, BASE_URL
@@ -77,7 +78,11 @@ def create_app(live=None):
     gemini = Gemini.configured(home / "gemini-quota.sqlite")
     voice = os.getenv("ENABLE_VOICE", "true" if not key else "false").lower() == "true"
     evaluator = Workflow(
-        Store(home / "live.sqlite", secret), live, gemini=gemini, voice_key=key if voice else None
+        Store(home / "live.sqlite", secret),
+        live,
+        gemini=gemini,
+        voice_key=key if voice else None,
+        trial_phone=TrialPhone.configured() if key and voice else None,
     )
     simulator = None
     if key:
