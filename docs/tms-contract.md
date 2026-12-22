@@ -31,8 +31,8 @@ A persistent rolling budget allows 30 requests per minute per key, including ret
 
 ## Reproduce the live check
 
-With a disposable sandbox key supplied privately as `SMOKE_KEY`, run `python -m scripts.verify_sandbox --live`. This creates synthetic NDRs and changes them. It keeps Gemini disabled and tests both evaluator endpoints against the remote TMS. Use `python -m pytest -q tests/test_tms.py` for an offline transport check.
+With a disposable sandbox key supplied privately as `SMOKE_KEY`, run `python -m scripts.verify_sandbox --live`. This creates synthetic NDRs and changes them. It starts a temporary Uvicorn service bound to loopback, checks operator authentication, keeps Gemini disabled and tests both evaluator endpoints over HTTP against the remote TMS. Use `python -m pytest -q tests/test_tms.py` for an offline transport check.
 
-The live run verified two distinct feed pages and read back exactly one event for each of `REATTEMPT_SCHEDULED`, `PAYMENT_LINK_SENT`, `ADDRESS_UPDATED`, `RTO_CONFIRMED` and `CUSTOMER_OPTED_OUT`. The transport deliberately dropped the first successful booking response. The retry produced one matching booking. After STOP, another customer message received no reply.
+The live run verified two distinct feed pages and read back exactly one event for each of `REATTEMPT_SCHEDULED`, `PAYMENT_LINK_SENT`, `ADDRESS_UPDATED`, `RTO_CONFIRMED` and `CUSTOMER_OPTED_OUT`. On 22 December the service verified absence of a booking before approval and replayed each final message. Each replay returned an empty reply list. The transport deliberately dropped the first successful booking response. The retry produced one matching booking. After STOP, another customer message received no reply.
 
 A separate live Gemini check asked “Could the rider swing by tomorrow after work?” on a fresh test shipment. The evaluator proposed the correct date and evening slot. Independent read-back showed zero booking events before “yes” and one matching event after confirmation and response loss. These checks establish integration behavior for those examples only.

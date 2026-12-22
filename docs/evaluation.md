@@ -4,14 +4,30 @@ Run from the repository root with Python 3.11. The pilot command needs the uncha
 
 ```sh
 python -m pytest -q tests/test_scoring.py
-python scripts/evaluate.py --suite pilot --min-pct 95
-python scripts/evaluate.py --suite challenge
+python scripts/evaluate.py --suite pilot --min-pct 100
+python scripts/evaluate.py --suite challenge --min-pct 100
 python scripts/evaluate.py --suite pilot --disable-model
 ```
 
-The CLI prints aggregate JSON. A threshold miss or replay error fails the command. The 95% threshold is a team goal. Running with `--disable-model` requests the rule-only path for a paired comparison.
+The CLI prints aggregate JSON. A threshold miss or replay error fails the command. Require the recorded exact outcomes on both fixed suites. Running with `--disable-model` requests the rule-only path for a paired comparison.
 
-## Current local results on 21 December 2026
+## Local stress tests on 22 December 2026
+
+| Check | Evidence |
+| --- | --- |
+| [Adversarial dialogue](../tests/test_adversarial.py) | The first 81 scenarios exposed 33 failures. Six follow-up tests separated past absence from future constraints and a reference to home from an address change. All 87 now pass. A further test verifies 240 switches of action and 400 withdrawals with varied approvals and failure reasons. |
+| [Frozen synthetic conversations](../tests/test_frozen_customers.py) | 16/16 passed on first execution. Restart the workflow before each inbound turn, drop the first successful receipt for each mutation and replay the approval. Check eventual verified state, language, exact payload and absence of premature or duplicate effects. |
+| [Privacy probes](../tests/test_privacy_probes.py) | 57/57 passed. Tests cover written-out digits, multilingual identifiers, Unicode variants, names that overlap delivery words, credential-like landmarks and model debug logs. An identifying turn must consume no quota. Ordinary dates and times remain schedulable. |
+| [HTTP boundary](../tests/test_release.py) | Two local Uvicorn instances share an encrypted test store across a restart. An approval after restart and a lost reply produce one simulated prepaid switch. The [live verifier](tms-contract.md) also checks both routes over loopback against the remote sandbox. |
+| [Clean install](../scripts/clean_check.py) | Git snapshot `eedab99` passed runtime and development dependency checks, frontend build, lint, 551 Python tests, 40 challenge cases and 14 Chrome tests. The private ZIP was intentionally absent. The full checkout included the pilot replay. The later loopback and 640-combination tests ran separately from the clean snapshot. |
+
+The frozen file had Git blob ID `5d37c5b2393df958b0ef9884b10bbbf4144926cd` before fixes and at first execution. It was written by the same implementer with knowledge of the existing code. It tests generalization beyond the supplied samples but cannot stand in for independent judging. All cases are now regression inputs. No live Gemini requests were made.
+
+The first privacy run failed 36 of 52 checks. These failures include unnecessary simulated model calls even where some words were already masked. They are not a count of actual disclosures. Five follow-up tests covered abbreviated introductions and dates adjacent to clock times. No finite phrase set guarantees detection of every unlabeled identifier.
+
+Reproduce the new checks with `python -m pytest -q tests/test_adversarial.py tests/test_frozen_customers.py tests/test_privacy_probes.py tests/test_release.py`. See the [clean build instructions](../README.md#reproduce-from-committed-source). The checkout also scored 300/300 pilot and 40/40 challenge outcomes again. Starlette still warns about its current TestClient HTTP dependency. Docker and WSL were unavailable on this machine, so the Linux image remains unverified locally.
+
+## Earlier local results on 21 December 2026
 
 ### Customer stress tests
 

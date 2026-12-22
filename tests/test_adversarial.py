@@ -223,3 +223,44 @@ def test_explanation_of_missed_delivery_is_not_a_future_constraint(message):
 def test_home_reference_is_not_an_address_change():
     state = ask("No one at my house wants this parcel. Send it back.")[0]
     assert state["proposal"]["action"] == "rto"
+
+
+def test_customer_choice_supersedes_failure_reason_and_old_approval_target():
+    """240 changes of action and 400 withdrawn proposals across all five NDRs."""
+    reasons = [
+        "CUSTOMER_NOT_REACHABLE",
+        "FUTURE_DELIVERY_REQUESTED",
+        "ADDRESS_ISSUE",
+        "CUSTOMER_REFUSED",
+        "COD_NOT_READY",
+    ]
+    choices = {
+        "tomorrow afternoon": ("reattempt", {"date": "2026-12-22", "slot": "afternoon"}),
+        "send payment link": ("prepaid", {}),
+        "Flat 42, Lake View, near Park, 560001": (
+            "address_update",
+            {"line1": "Flat 42, Lake View", "landmark": "Park", "pincode": "560001"},
+        ),
+        "return it": ("rto", {}),
+    }
+    withdraw = ["no", "nahi", "नहीं", "இல்லை", "wait"]
+    approvals = ["yes", "haan", "हाँ", "சரி"]
+    for reason, initial, change, yes in product(reasons, choices, [*choices, *withdraw], approvals):
+        if initial == change:
+            continue
+        case = dict(NDR, reason_code=reason)
+        context = (reason, initial, change, yes)
+        state = {}
+        for text in [initial, change]:
+            state, _, op, _ = dialogue.turn(case, state, text, NOW, lambda pin: pin == "560001")
+            assert not op, context
+            if text in choices:
+                action, payload = choices[text]
+                assert state.get("proposal") == {"action": action, "payload": payload}, context
+            else:
+                assert not state.get("proposal"), context
+        _, _, op, payload = dialogue.turn(case, state, yes, NOW, lambda pin: pin == "560001")
+        if change in choices:
+            assert (op, payload) == choices[change], context
+        else:
+            assert op not in WRITES, context

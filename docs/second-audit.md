@@ -1,5 +1,7 @@
 # Core competition audit · 22 December 2026
 
+The [follow-up stress run](evaluation.md#local-stress-tests-on-22-december-2026) adds new cases and a clean-install check. Results below describe the earlier audit snapshot.
+
 The seven categories below account for 100 points. The checks establish local behavior and sandbox effects. Hidden conversations, public deployment and the judges’ score remain unverified.
 
 | Area | What changed or was checked | Reproducible evidence |

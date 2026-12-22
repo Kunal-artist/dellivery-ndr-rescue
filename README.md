@@ -43,7 +43,7 @@ The ops console runs on the simulator when `TMS_API_KEY` is absent. With that ke
 
 ## Verification
 
-The [second audit](docs/second-audit.md) maps the seven scoring areas to checks and remaining release work. The local [CI workflow](.github/workflows/verify.yml) runs the synthetic suite and checks a judge container with disposable credentials. The private pilot pack stays outside CI.
+The [local stress results](docs/evaluation.md#local-stress-tests-on-22-december-2026) cover consent, privacy and clean installs. The [second audit](docs/second-audit.md) maps the seven scoring areas to checks and remaining release work. The local [CI workflow](.github/workflows/verify.yml) runs the synthetic suite and checks a judge container with disposable credentials. The private pilot pack stays outside CI.
 
 With the project virtual environment activated and the frontend built, run the following commands. The integration replay skips automatically if the pilot pack is absent. Chrome is used for the browser test on Windows.
 
@@ -56,6 +56,17 @@ ruff check app scripts tests
 $env:CHROME_CHANNEL='chrome'
 npm.cmd --prefix web run test:e2e
 ```
+
+### Reproduce from committed source
+
+Use CPython 3.11, Git, Node 24 and npm. The following command extracts the current commit into a temporary directory, creates a virtual environment, checks the runtime and test dependency sets, installs the locked web dependencies and builds the frontend. It runs lint, the Python tests and the challenge suite. Add `--browser` for the isolated browser suite on port 8096.
+
+```powershell
+$env:CHROME_CHANNEL='chrome'
+python scripts/clean_check.py --browser
+```
+
+This exercises the **committed** application. Local edits, the pilot archive, Gemini and the hosted TMS are excluded. The full pilot replay runs separately in the project checkout. Dependency downloads may require internet access. Supply `--wheels <directory>` for local Python wheels. The CI job builds and probes the Linux container separately.
 
 The [desk regression guide](docs/desk-checks.md) explains message retries, reporting assumptions and the optional two-browser test with 2,000 synthetic shipments.
 
