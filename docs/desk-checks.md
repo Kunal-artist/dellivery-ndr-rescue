@@ -18,9 +18,14 @@ A failed message stays next to the composer until acknowledged or dismissed. Ope
 
 For a disputed booking, use the consent timestamp, date, slot, attempt count and local verification reference in **Shipment details**. The sandbox does not issue a receipt number. The local reference identifies the verified request. An uncertain operation remains locked. Confirm any correction with dispatch before recording a follow-up resolution. Closing a follow-up records the decision in the timeline and does not change the original TMS booking.
 
+Expand any other attempt in **Shipment timeline** to see that shipment’s event history. A newer attempt closes older drafts. When a previous write is uncertain, verify dispatch history before acting. New attempts held for this reason support manual review only.
+
+A **Verify opt-out** entry in **Needs ops** means local suppression is in effect and the TMS still needs verification. The desk cannot resume outreach. Customers can also choose **Stop future messages** after a polite closure.
+
 ## Reading Analytics
 
 - Select the latest contacted case per AWB before applying report filters. Search and queue tabs narrow the inbox only. Activity retains earlier cases.
+- Waiting for a person counts filtered cases requiring review, including blocked writes and uncontacted dispatch reviews. It can differ from the Needs ops tab, which includes claimed cases and respects the inbox search.
 - Resolved counts verified bookings, address changes, prepaid requests and returns. Provisional rescues exclude returns. Reply rate and provisional rescue rate use distinct contacted shipments as the denominator. Delivery success requires downstream scans.
 - The 30-minute outreach SLA compares the failure timestamp with the first agent message. Missing, timezone-free or inconsistent failure timestamps are excluded and displayed separately. Median resolution measures case opening to verification.
 - Spend includes recorded outbound messages, model attempts, cases and operator takeovers across all attempts of selected AWBs. Browser retries of an already recorded message do not create a second message. Illustrative simulator rates are ₹0.30, ₹0.05, ₹0.20 and ₹4.00 respectively. Live rates start blank. Edit rates to model costs for this view. A missing rate or zero recoveries leaves cost per rescue unavailable. Values above ₹10 are flagged. These estimates depend on recorded events and do not measure actual invoices or labor minutes.
@@ -42,11 +47,11 @@ The fixture imports 40 pages of 50 synthetic NDRs through the polling workflow. 
 
 ### Local simulator results
 
-On Windows with Chrome, the two desks finished the following checks in one concurrent run. Treat these measurements as a smoke test. The 2,000-row import took just over four minutes before the browser test began.
+On Windows with Chrome, the two desks finished the following checks in one concurrent run. Treat these measurements as a smoke test. The 2,000-row import took just under five minutes before the browser test began. These are the 22 December 2026 audit results.
 
 | Desk | First render | Refresh | Response size | Search and open |
 | --- | ---: | ---: | ---: | ---: |
-| 1 | 1,993 ms | 254 ms | 821,887 bytes | 197 ms |
-| 2 | 2,438 ms | 307 ms | 821,887 bytes | 1,005 ms |
+| 1 | 1,708 ms | 226 ms | 859,839 bytes | 333 ms |
+| 2 | 2,197 ms | 283 ms | 859,839 bytes | 198 ms |
 
 Both reads completed within the polling interval. The desk still downloads a full summary per refresh. Check bandwidth, CPU and latency again on the deployment before increasing the number of concurrent operators.

@@ -21,10 +21,10 @@ Production WhatsApp onboarding, outbound calling, payment processing, refunds an
 
 | Measure | Definition and goal |
 | --- | --- |
-| Timely outreach | Share of eligible new NDRs first messaged within 30 minutes of the attempt. Aim for 100%. Report exclusions and late feed arrivals. |
-| RTO rate | Target below 24%, from 31%. Confirm the baseline denominator with Ritu before comparing matched, mature pilot and control cohorts. |
+| Timely outreach | Aim to message 100% of eligible NDRs within 30 minutes. Reconcile the desk’s timed contacts with feed arrivals, exclusions and missed cases daily. |
+| RTO rate | Returned shipments divided by mature failed COD shipments. Aim below 24%. Confirm the 31% baseline uses this denominator before comparing cohorts. |
 | Re-attempt success | Delivered on the next attempt divided by completed re-attempts, above 70%. Report pending attempts separately. |
-| Resolution time | Median from NDR to TMS-confirmed disposition under two hours. Show open-case age alongside it. |
+| Resolution time | Target a median under two hours from failure to verified change. The desk times opening to verification. Include feed delay in the rollout report. |
 | Economics | Track all pilot operating costs per previously failed shipment delivered. Explain any result above ₹10 to finance. |
 
 Track actual customer replies separately from outreach. Count accepted changes as provisional rescues until delivery scans arrive. Without downstream scans, report delivery metrics as unavailable.

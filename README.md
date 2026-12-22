@@ -43,13 +43,15 @@ The ops console runs on the simulator when `TMS_API_KEY` is absent. With that ke
 
 ## Verification
 
+The [second audit](docs/second-audit.md) maps the seven scoring areas to checks and remaining release work. The local [CI workflow](.github/workflows/verify.yml) runs the synthetic suite and checks a judge container with disposable credentials. The private pilot pack stays outside CI.
+
 With the project virtual environment activated and the frontend built, run the following commands. The integration replay skips automatically if the pilot pack is absent. Chrome is used for the browser test on Windows.
 
 ```powershell
 python -m pytest -q
 python -m pytest -q tests/test_field_conversations.py tests/test_mixed_turns.py
-python scripts/evaluate.py --suite pilot --min-pct 95
-python scripts/evaluate.py --suite challenge
+python scripts/evaluate.py --suite pilot --min-pct 100
+python scripts/evaluate.py --suite challenge --min-pct 100
 ruff check app scripts tests
 $env:CHROME_CHANNEL='chrome'
 npm.cmd --prefix web run test:e2e

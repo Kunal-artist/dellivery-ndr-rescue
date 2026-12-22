@@ -1,6 +1,6 @@
 # Dellivery TMS sandbox
 
-The application uses the [replacement sandbox](https://d2fx6o52qv8n2b.cloudfront.net/). We tested from the local FastAPI evaluator on 21 December 2026 with a disposable tenant and synthetic shipments. Public deployment still needs an external check.
+The application uses the [replacement sandbox](https://d2fx6o52qv8n2b.cloudfront.net/). We tested from the local FastAPI evaluator on 21 and 22 December 2026 with a disposable tenant and synthetic shipments. Public deployment still needs an external check.
 
 ## Verified requests
 
@@ -27,7 +27,7 @@ Delivery dates run from today through three days ahead in India, excluding Sunda
 
 ## Failure handling
 
-A persistent rolling budget allows 30 requests per minute per key, including retries and PIN checks. Interactive traffic takes priority over polling. The client uses up to four attempts per cycle for transport errors, 408, 429 and 5xx, with jitter and per-key Retry-After cooldowns. The workflow stores the operation and body before dispatch. It reuses the same key across retries and restarts. Ambiguous outcomes block conflicting writes and eventually require operator review. The displayed reference is a fingerprint of the operation key because the sandbox supplies no separate receipt ID. Verify uncertain effects against the shipment timeline. The sandbox's idempotency retention period remains unknown.
+A persistent rolling budget allows 30 requests per minute per key, including retries and PIN checks. Interactive traffic takes priority over polling. The client uses up to four attempts per cycle for transport errors, empty or truncated success responses, 408, 429 and 5xx, with jitter and per-key Retry-After cooldowns. The workflow stores the operation and body before dispatch. It reuses the same key across retries and restarts. Ambiguous outcomes block conflicting writes and eventually require operator review. The displayed reference is a fingerprint of the operation key because the sandbox supplies no separate receipt ID. Verify uncertain effects against the shipment timeline. The sandbox's idempotency retention period remains unknown.
 
 ## Reproduce the live check
 
