@@ -179,7 +179,11 @@ def create_app(live=None):
                 raise HTTPException(409, "NDR is already closed.")
             c = evaluator.start(body.tms_api_key, ndr)
             msgs = (
-                [] if evaluator.store.suppressed(c["tenant"], c["contact"]) else c["messages"][:1]
+                []
+                if c["status"] != "active"
+                or c["replied"]
+                or evaluator.store.suppressed(c["tenant"], c["contact"])
+                else c["messages"][:1]
             )
             return {"conversation_id": c["id"], "messages": [{"text": m["text"]} for m in msgs]}
 
@@ -248,7 +252,9 @@ def create_app(live=None):
 
     @app.get("/api/ops/{cid}", dependencies=[Depends(authorize)])
     def get_case(cid: str):
-        return views.detail(scoped(cid), desk.store.box.encrypt(cid.encode()).decode())
+        c = scoped(cid)
+        history = desk.store.shipment_cases(tenant, c["ndr"]["awb"])
+        return views.detail(c, desk.store.box.encrypt(cid.encode()).decode(), history)
 
     @app.post("/api/ops/{cid}/{action}", dependencies=[Depends(authorize)])
     def act(cid: str, action: str, body: ChatText):

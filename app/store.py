@@ -3,7 +3,9 @@
 import hashlib
 import hmac
 import json
+import re
 import sqlite3
+import time
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -31,7 +33,90 @@ class Store:
                 CREATE TABLE IF NOT EXISTS stops(
                     tenant TEXT,contact TEXT,PRIMARY KEY(tenant,contact));
                 CREATE TABLE IF NOT EXISTS checkpoints(tenant TEXT PRIMARY KEY, data BLOB);
+                CREATE INDEX IF NOT EXISTS audience ON cases(tenant,contact);
+                CREATE TABLE IF NOT EXISTS shipments(id TEXT PRIMARY KEY, shipment TEXT NOT NULL);
+                CREATE INDEX IF NOT EXISTS by_shipment ON shipments(shipment);
             """)
+            # Backfill existing encrypted cases once, preserving legacy STOP records.
+            rows = db.execute(
+                "SELECT data FROM cases LEFT JOIN shipments USING(id) WHERE shipment IS NULL"
+            ).fetchall()
+            for (data,) in rows:
+                case = json.loads(self.box.decrypt(data))
+                ndr = case.get("ndr")
+                if not ndr:
+                    continue
+                self._index(db, case)
+                contact = self.contact(case["tenant"], ndr)
+                if contact != case["contact"]:
+                    db.execute(
+                        """INSERT OR IGNORE INTO stops SELECT tenant,? FROM stops
+                           WHERE tenant=? AND contact=?""",
+                        (contact, case["tenant"], case["contact"]),
+                    )
+                    case["contact"] = contact
+                    db.execute(
+                        "UPDATE cases SET contact=?,data=? WHERE id=?",
+                        (contact, self.seal(case), case["id"]),
+                    )
+
+            if rows:
+                self._migrate_stops(db)
+
+    def _migrate_stops(self, db):
+        # Migrate after all aliases have been added, regardless of case insertion order.
+        blocked = db.execute(
+            """SELECT data FROM cases JOIN stops USING(tenant,contact)
+               WHERE status IN ('active','needs_ops','human')"""
+        ).fetchall()
+        for (data,) in blocked:
+            case = json.loads(self.box.decrypt(data))
+            now = time.time()
+            case.update(
+                status="stopped",
+                updated=now,
+                version=case["version"] + 1,
+                state={"lang": case["state"]["lang"]},
+            )
+            case["timeline"].append(
+                dict(at=now, label="Contact suppressed across chats", detail="")
+            )
+            db.execute(
+                """UPDATE cases SET status='stopped',updated=?,version=version+1,data=? WHERE id=?""",
+                (now, self.seal(case), case["id"]),
+            )
+
+    def contact(self, tenant, ndr):
+        phone = (ndr.get("customer") or {}).get("phone")
+        if phone:
+            local = re.fullmatch(r"(?:\+?91|0)?([6-9]\d{9})", re.sub(r"[\s()-]", "", str(phone)))
+            if local:
+                phone = local[1]
+        return self.digest(tenant, phone or ndr["awb"])
+
+    def _index(self, db, case):
+        db.execute(
+            "INSERT INTO shipments VALUES(?,?)",
+            (case["id"], self.digest(case["tenant"], case["ndr"]["awb"])),
+        )
+
+    def shipment_cases(self, tenant, awb):
+        with self.connect() as db:
+            rows = db.execute(
+                """SELECT data FROM shipments JOIN cases USING(id)
+                   WHERE shipment=? AND tenant=? ORDER BY updated DESC""",
+                (self.digest(tenant, awb), tenant),
+            ).fetchall()
+        return [json.loads(self.box.decrypt(row[0])) for row in rows]
+
+    def open_contacts(self, tenant, contact):
+        with self.connect() as db:
+            rows = db.execute(
+                """SELECT data FROM cases WHERE tenant=? AND contact=?
+                   AND status IN ('active','needs_ops','human')""",
+                (tenant, contact),
+            ).fetchall()
+        return [json.loads(self.box.decrypt(row[0])) for row in rows]
 
     @contextmanager
     def connect(self):
@@ -48,7 +133,7 @@ class Store:
     def seal(self, value):
         return self.box.encrypt(json.dumps(value, ensure_ascii=False).encode())
 
-    def save(self, case, *, suppress=False):
+    def save(self, case, *, suppress=False, retire=()):
         version = case["version"]
         data = self.seal(dict(case, version=version + 1))
         with self.connect() as db:
@@ -73,6 +158,24 @@ class Store:
                 )
             if not result.rowcount:
                 raise Stale()
+            if version == 0 and case.get("ndr"):
+                self._index(db, case)
+            # Retiring stale proposals and admitting the next conversation must be atomic.
+            for old in retire:
+                changed = db.execute(
+                    """UPDATE cases SET status=?, updated=?, data=?, version=version+1
+                       WHERE id=? AND version=? AND tenant=?""",
+                    (
+                        old["status"],
+                        old["updated"],
+                        self.seal(dict(old, version=old["version"] + 1)),
+                        old["id"],
+                        old["version"],
+                        case["tenant"],
+                    ),
+                )
+                if not changed.rowcount:
+                    raise Stale()
             if suppress:
                 db.execute(
                     "INSERT OR IGNORE INTO stops VALUES (?,?)", (case["tenant"], case["contact"])

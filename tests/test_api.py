@@ -170,3 +170,13 @@ def test_verified_slot_has_consent_and_receipt(api):
     op = client.get("/api/ops/" + case["id"], headers=headers).json()["operations"][0]
     assert op["confirmed_at"] and op["booking"]["date"] and op["booking"]["slot"]
     assert isinstance(op["receipt"], str) and len(op["receipt"]) == 16
+
+
+def test_repeat_start_after_resolution_does_not_send_greeting(api):
+    client, _ = api
+    route = "/api/eval/conversations"
+    data = {"awb": "DL42", "tms_api_key": "a"}
+    cid = client.post(route, json=data).json()["conversation_id"]
+    for text in ["pay online", "yes"]:
+        assert client.post(f"{route}/{cid}/messages", json={"text": text}).json()["messages"]
+    assert client.post(route, json=data).json() == {"conversation_id": cid, "messages": []}

@@ -32,6 +32,11 @@ def summary(case):
         lang="auto" if waiting_for_language else case["state"]["lang"],
         attempt=ndr.get("attempt_no", 1),
         amount=ndr.get("cod_amount", 0),
+        sync_issue=any(
+            op["status"] == "uncertain"
+            or (op["action"] == "opt_out" and op["status"] == "rejected")
+            for op in case["ops"]
+        ),
         status=case["status"],
         opened=case["opened"],
         updated=case["updated"],
@@ -64,7 +69,7 @@ def chat(case):
     )
 
 
-def detail(case, token):
+def detail(case, token, history=()):
     lang = LANGUAGES.index(case["state"]["lang"])
     confirmations = [
         t["at"]
@@ -86,6 +91,12 @@ def detail(case, token):
         templates={key: copy[lang] for key, copy in HUMAN.items()},
         messages=case["messages"],
         timeline=case["timeline"],
+        dispatch_review=case.get("dispatch_review", False),
+        related=[
+            dict(attempt=c["ndr"].get("attempt_no", 1), status=c["status"], timeline=c["timeline"])
+            for c in history
+            if c["id"] != case["id"]
+        ],
         token=token,
         proposal=case["state"].get("proposal"),
         operations=operations,

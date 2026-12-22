@@ -234,7 +234,9 @@ class Tms:
                     result = None
                 if isinstance(result, dict):
                     return result
-                raise TmsError("Malformed TMS response", ambiguous=write)
+                # An empty/truncated success may have committed. Replay the same
+                # bytes and idempotency key, and retain ambiguity on a later denial.
+                status = 502
 
             retryable = status in (408, 429) or status >= 500
             ambiguous |= write and (status in (408, 409) or status >= 500)

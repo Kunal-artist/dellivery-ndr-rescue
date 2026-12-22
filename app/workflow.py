@@ -85,9 +85,28 @@ def already_received(case, client_id, actor, text):
     return False
 
 
+def attempt_rank(ndr):
+    try:
+        stamp = datetime.fromisoformat(ndr.get("attempted_at") or "")
+        at = stamp.timestamp() if stamp.tzinfo else 0
+    except (ValueError, TypeError, OverflowError, OSError):
+        at = 0
+    number = str(ndr.get("attempt_no") or 1)
+    return (int(number) if number.isdecimal() and len(number) <= 6 else 1, at)
+
+
+def retire(cases, now, status, reason):
+    for old in cases:
+        old["status"] = status
+        old["state"] = {"lang": old["state"]["lang"]}
+        event(old, now, reason)
+    return cases
+
+
 class Workflow:
     def __init__(self, store: Store, tms: Tms, clock=time.time, *, gemini=None):
         self.gemini = gemini
+        self.starts = threading.Lock()
         self.store, self.tms, self.clock = store, tms, clock
         self.locks = [threading.RLock() for _ in range(257)]
 
@@ -100,11 +119,18 @@ class Workflow:
     def start(self, key, ndr):
         tenant = self.tenant(key)
         customer = ndr.get("customer") or {}
-        contact = self.store.digest(tenant, customer.get("phone") or ndr["awb"])
-        with self._lock(contact):
+        contact = self.store.contact(tenant, ndr)
+        opted_out = ndr.get("opted_out") is True or customer.get("opted_out") is True
+        with self._lock(contact), self.starts:
             existing = self.store.find(tenant, ndr["ndr_id"])
             if existing:
-                return self.store.read(existing)
+                case = self.store.read(existing)
+                if opted_out and not self._blocked(case):
+                    others = self._others(case)
+                    if case["status"] in ("active", "needs_ops", "human"):
+                        retire([case], self.clock(), "stopped", "Contact suppressed")
+                    self.store.save(case, suppress=True, retire=others)
+                return case
             lang = dialogue.normalize_lang(customer.get("preferred_language"))
             now = self.clock()
             c = dict(
@@ -128,20 +154,53 @@ class Workflow:
                 resolved=None,
             )
             event(c, now, "Failed delivery received", ndr["reason_code"].replace("_", " ").title())
-            if self.store.suppressed(tenant, contact):
+            history = self.store.shipment_cases(tenant, ndr["awb"])
+            rank = attempt_rank(ndr)
+            stale = any(attempt_rank(old["ndr"]) >= rank for old in history)
+            retiring = {}
+            if not stale:
+                previous = [
+                    old for old in history if old["status"] in ("active", "needs_ops", "human")
+                ]
+                for old in retire(previous, now, "closed", "Superseded by a newer attempt"):
+                    retiring[old["id"]] = old
+            if opted_out or self._blocked(c):
                 c["status"] = "stopped"
                 event(c, now, "Contact suppressed")
+                for old in self._others(c):
+                    retiring[old["id"]] = old
+            elif stale:
+                c["status"] = "closed"
+                event(c, now, "Older or duplicate attempt ignored")
+            elif any(
+                op["status"] in ("pending", "uncertain") for old in history for op in old["ops"]
+            ):
+                c["status"] = "needs_ops"
+                c["dispatch_review"] = True
+                event(c, now, "Prior TMS write needs verification")
             else:
                 message(c, now, "agent", dialogue.opening(ndr, lang))
                 c["timeline"][-1]["label"] = "Conversation started"
-            self.store.save(c)
+            self.store.save(c, suppress=opted_out, retire=retiring.values())
             return c
+
+    def _others(self, c):
+        others = [
+            case
+            for case in self.store.open_contacts(c["tenant"], c["contact"])
+            if case["id"] != c["id"]
+        ]
+        return retire(others, self.clock(), "stopped", "Contact suppressed across chats")
 
     def poll(self, key):
         tenant = self.tenant(key)
         for rows, cursor in self.tms.pages(key, self.store.checkpoint(tenant)):
             for ndr in rows:
-                if not self.store.find(tenant, ndr["ndr_id"]):
+                if (
+                    ndr.get("opted_out")
+                    or (ndr.get("customer") or {}).get("opted_out")
+                    or not self.store.find(tenant, ndr["ndr_id"])
+                ):
                     self.start(key, ndr)
             # Crash before checkpoint is safe because start() deduplicates each row.
             self.store.checkpoint(tenant, cursor)
@@ -236,7 +295,7 @@ class Workflow:
                     message(c, now, "agent", reply)
                 # Critical commit: request identity, body and contact suppression are durable
                 # before the very first byte goes to the transport.
-                self.store.save(c, suppress=stop)
+                self.store.save(c, suppress=stop, retire=self._others(c) if stop else ())
                 result = self._dispatch(c, op)
                 return [reply] if stop and reply else result
             if action == "close_politely":
@@ -311,6 +370,13 @@ class Workflow:
                 raise Blocked()
             if expected_version is not None and c["version"] != expected_version:
                 raise Blocked()
+            if not take and c.get("dispatch_review"):
+                if resolution != "Dispatch confirmed correction":
+                    raise Blocked()
+                c["status"] = "closed"
+                event(c, self.clock(), "Dispatch review completed", resolution)
+                self.store.save(c)
+                return
             if not take and c["resolved"] is not None:
                 if resolution not in (
                     "Dispatch confirmed correction",
