@@ -1,5 +1,11 @@
 # Rescue desk regression guide
 
+## Arrange the desk
+
+At widths above 780 pixels the desk shows three columns. Drag a six-dot grip onto another panel to move it to that position. Drag either vertical divider to change the adjacent widths. Each panel keeps its width when moved. Click a grip for move options and **Reset layout**, or double-click a divider to restore all three columns. Press Escape to cancel a drag.
+
+With the keyboard, tab to a grip and use the left or right arrow to move a panel. On a divider, the same keys resize it in 16-pixel steps. Home and End jump to the limits. Narrow screens show one panel at a time. The browser remembers only the panel order and relative widths in the layout preference.
+
 ## Operator workflow
 
 The selected case stays open when it leaves the current queue. Check the full AWB above the transcript. **Return to inbox** clears the selection. Mobile Back also closes shipment details. The **OP** account button appears when the session has an operator token. A local simulator without authentication has no session to sign out of.

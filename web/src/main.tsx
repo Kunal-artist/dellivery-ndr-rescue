@@ -19,7 +19,8 @@ import {
 } from 'lucide-react';
 import { useDelivery, usePoll, SyncStatus } from './sync';
 import { Customer } from './Chat';
-import { Case } from './Case';
+import { Workspace } from './Workspace';
+import { Case, Information } from './Case';
 import { Analytics, Stats } from './Stats';
 import {
   api,
@@ -31,10 +32,10 @@ import {
   fmt,
   type Item,
   currentShipments,
+  outcomes,
   type Detail,
   type Inbox,
 } from './data';
-import '@fontsource-variable/inter';
 import './styles.css';
 
 const tabs = ['Inbox', 'Activity', 'Analytics'];
@@ -87,26 +88,26 @@ const ShipmentList = memo(function ShipmentList({
           className={'row ' + (i.id === id ? 'selected' : '')}
           onClick={() => select(i.id)}
         >
-          <span className={'initial tone' + (Number(i.awb.slice(-1)) % 6 || 0)}>
-            {i.name
-              .split(' ')
-              .map((a) => a[0])
-              .slice(0, 2)
-              .join('')}
+          <span className="row-text">
+            <b>{i.name}</b>
+            <small>
+              {reasons[i.issue] || i.issue}, {langs[i.lang] || i.lang}
+            </small>
           </span>
-          <div>
-            <div>
-              <i className={i.status} title={states[i.status]} />
-              <b>{i.name}</b>
-              <small className={urgent(i) ? 'urgent' : ''}>{age(i)}</small>
-            </div>
-            <div className="row-meta">
-              <span>{states[i.status]}</span> <small>…{i.awb.slice(-6)}</small>
-            </div>
-            <span>
-              {i.brand} · {reasons[i.issue] || i.issue}
+          <span className="row-meta">
+            <span className={'pill ' + (i.status === 'resolved' ? i.outcome : i.status)}>
+              {i.status === 'resolved' && i.outcome
+                ? i.outcome === 'reattempt'
+                  ? 'Rescheduled'
+                  : i.outcome === 'rto'
+                    ? 'RTO confirmed'
+                    : outcomes[i.outcome]
+                : states[i.status]}
             </span>
-          </div>
+            <small className={urgent(i) ? 'urgent' : ''}>
+              …{i.awb.slice(-6)} · {age(i)}
+            </small>
+          </span>
         </button>
       ))}
       {!list.length && <p className="foot">No matching shipments</p>}
@@ -168,6 +169,7 @@ function App() {
       searched,
       searched.filter(needsOps).sort((a, b) => priority(a) - priority(b) || a.updated - b.updated),
       searched.filter((i) => i.status === 'active'),
+      searched.filter((i) => i.status === 'resolved'),
     ];
   }, [rows, query]);
   const list = groups[tab];
@@ -241,7 +243,7 @@ function App() {
             setLogin(false);
           }}
         >
-          <Package color="#e41f32" />
+          <Package color="#2f635c" />
           <h2>Rescue desk</h2>
           <label>
             Operator token
@@ -274,35 +276,54 @@ function App() {
   return (
     <>
       <nav>
-        <div className="logo">
-          <Package size={38} strokeWidth={1.7} />
-          <div>
-            Rescue<small>by Dellivery</small>
-          </div>
+        <h1>Dellivery NDR Rescue</h1>
+        <div className="navigation">
+          {tabs.map((name, i) => {
+            const Icon = icons[i];
+            return (
+              <button
+                key={name}
+                aria-label={name}
+                className={section === i ? 'on' : ''}
+                onClick={() => {
+                  setSection(i);
+                  back();
+                  setAccount(false);
+                }}
+              >
+                <Icon size={20} />
+                <span>{name}</span>
+              </button>
+            );
+          })}
         </div>
-        {tabs.map((name, i) => {
-          const Icon = icons[i];
-          return (
-            <button
-              key={name}
-              aria-label={name}
-              className={section === i ? 'on' : ''}
-              onClick={() => {
-                setSection(i);
-                back();
-                setAccount(false);
-              }}
-            >
-              <Icon size={20} />
-              <span>{name}</span>
-            </button>
-          );
-        })}
         <div className="mode">
-          <i />
-          {inbox.demo ? 'Simulator' : 'TMS live'}
+          <span>{inbox.demo ? 'Simulator' : 'TMS live'}</span>
+          <SyncStatus state={feed} />
         </div>
-        {sessionStorage.getItem('ops') ? (
+        <div className="tools">
+          <button
+            onClick={() => setPopup('Filters')}
+            title="Filters"
+            aria-label={'Filters' + (count ? ' (' + count + ')' : '')}
+          >
+            <Funnel size={15} />
+            <span>Filters</span>
+            {count ? ' (' + count + ')' : ''}
+          </button>
+          {inbox.demo && (
+            <button
+              className="dark"
+              aria-label="New case"
+              title="New case"
+              onClick={() => setPopup('New case')}
+            >
+              <Plus size={17} />
+              <span>New case</span>
+            </button>
+          )}
+        </div>
+        {sessionStorage.getItem('ops') && (
           <div
             className="account"
             onKeyDown={(e) => {
@@ -332,25 +353,10 @@ function App() {
               </button>
             )}
           </div>
-        ) : (
-          <div className="avatar">OP</div>
         )}
       </nav>
       <main className={mobile && section === 0 ? 'mobile-open' : ''}>
-        <div className="heading">
-          <h1>{section ? tabs[section] : 'Rescue inbox'}</h1>
-          <SyncStatus state={feed} />
-          <button onClick={() => setPopup('Filters')}>
-            <Funnel size={17} />
-            Filters{count ? ' (' + count + ')' : ''}
-          </button>
-          {inbox.demo && (
-            <button className="dark" onClick={() => setPopup('New case')}>
-              <Plus size={19} />
-              New case
-            </button>
-          )}
-        </div>
+        <h2 className="sr-only">{section ? tabs[section] : 'Rescue inbox'}</h2>
         {(error || feed.error || inbox.warnings.length > 0) && (
           <div role="alert" className="warning">
             {error ||
@@ -362,53 +368,76 @@ function App() {
         )}
         <Stats rows={cohort} />
         {section === 0 ? (
-          <div className="workspace surface">
-            <section className="queue">
-              <label className="search">
-                <Search size={19} />
-                <input
-                  placeholder="Search shipments (AWB, name, brand)"
-                  aria-label="Search shipments"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                />
-              </label>
-              <div className="tabs">
-                {['All', 'Needs ops', 'Active'].map((s, i) => (
-                  <button className={tab === i ? 'chosen' : ''} key={s} onClick={() => setTab(i)}>
-                    {s} ({groups[i].length})
-                  </button>
-                ))}
-              </div>
-              <ShipmentList list={list} id={id} select={select} />
-            </section>
-            {id && detail?.id === id ? (
-              <Case
-                key={id}
-                focusReply={id === newCaseId}
-                data={detail}
-                inbox={inbox}
-                delivery={delivery}
-                outside={!list.some((i) => i.id === id)}
-                error={actionBusy ? '' : actions[id]}
-                sync={detailPoll}
-                act={act}
-                busy={actionBusy}
-                back={back}
-              />
-            ) : (
-              <div className="empty">
-                <div role="status">
-                  {id
-                    ? detailPoll.error
-                      ? 'Shipment unavailable. Retrying…'
-                      : 'Loading case…'
-                    : 'Select a shipment to view its conversation.'}
-                  {id && <button onClick={back}>Back to inbox</button>}
+          <Workspace
+            queue={
+              <section className="queue" aria-label="Shipments">
+                <label className="search">
+                  <Search size={19} />
+                  <input
+                    placeholder="Search shipments"
+                    type="search"
+                    aria-label="Search shipments"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                  />
+                </label>
+                <div className="tabs">
+                  {['All', 'Needs ops', 'Active', 'Resolved'].map((s, i) => (
+                    <button
+                      aria-label={s + ' (' + groups[i].length + ')'}
+                      aria-pressed={tab === i}
+                      className={tab === i ? 'chosen' : ''}
+                      key={s}
+                      onClick={() => setTab(i)}
+                    >
+                      {s} <span>({groups[i].length})</span>
+                    </button>
+                  ))}
                 </div>
-              </div>
-            )}
-          </div>
+                <ShipmentList list={list} id={id} select={select} />
+              </section>
+            }
+            conversation={
+              id && detail?.id === id ? (
+                <Case
+                  key={id}
+                  focusReply={id === newCaseId}
+                  data={detail}
+                  inbox={inbox}
+                  delivery={delivery}
+                  outside={!list.some((i) => i.id === id)}
+                  error={actionBusy ? '' : actions[id]}
+                  sync={detailPoll}
+                  act={act}
+                  busy={actionBusy}
+                  back={back}
+                />
+              ) : (
+                <div className="empty">
+                  <div role="status">
+                    {id
+                      ? detailPoll.error
+                        ? 'Shipment unavailable. Retrying…'
+                        : 'Loading case…'
+                      : 'Select a shipment to view its conversation.'}
+                    {id && <button onClick={back}>Back to inbox</button>}
+                  </div>
+                </div>
+              )
+            }
+            timeline={
+              detail && detail.id === id ? (
+                <Information key={id} data={detail} />
+              ) : (
+                <aside className="info">
+                  <h2>Shipment timeline</h2>
+                  <p className="foot">
+                    {id ? 'Loading timeline…' : 'Select a shipment to see its history.'}
+                  </p>
+                </aside>
+              )
+            }
+          />
         ) : section === 1 ? (
           <section className="surface report">
             <h2>Latest shipment activity</h2>

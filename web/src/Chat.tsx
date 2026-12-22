@@ -1,15 +1,9 @@
+import { Languages } from 'lucide-react';
 import { useEffect, useRef } from 'react';
-import { CheckCheck, Package, Send, ShieldCheck } from 'lucide-react';
 import { usePoll, useDelivery, DeliveryStatus, type Delivery } from './sync';
 import { closed, dateLabel, fmt, states, type Chat, type Msg } from './data';
 
-export function Transcript({
-  messages,
-  customer = false,
-}: {
-  messages: Msg[];
-  customer?: boolean;
-}) {
+export function Transcript({ messages }: { messages: Msg[] }) {
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const transcript = end.current?.parentElement;
@@ -18,18 +12,19 @@ export function Transcript({
   return (
     <div className="transcript" aria-live="polite">
       {messages.map((m, i) => {
-        const mine = (m.actor === 'customer') === customer;
+        const mine = m.actor === 'customer';
         return (
           <div key={i}>
-            {(!i || dateLabel(messages[i - 1].at) !== dateLabel(m.at)) && (
+            {(i === 0
+              ? dateLabel(m.at) !== 'Today'
+              : dateLabel(messages[i - 1].at) !== dateLabel(m.at)) && (
               <div className="day">{dateLabel(m.at)}</div>
             )}
             <div className={mine ? 'mine message' : 'message'}>
-              <div className="bubble">{m.text}</div>
-              <small>
-                {m.actor === 'ops' ? 'Operator · ' : ''}
-                {fmt(m.at)} {mine && <CheckCheck size={15} />}
-              </small>
+              <div className="bubble" title={fmt(m.at)}>
+                {m.actor === 'ops' && <small>Operator</small>}
+                {m.text}
+              </div>
             </div>
           </div>
         );
@@ -100,12 +95,18 @@ export function Composer({
         />
       )}
       <button className="send" disabled={disabled} aria-label="Send message">
-        <Send size={20} />
+        Send
       </button>
     </form>
   );
 }
 
+const stopHelp: Record<string, string> = {
+  en: 'Type STOP to stop receiving messages.',
+  hinglish: 'Messages band karne ke liye STOP likhein.',
+  hi: 'संदेश बंद करने के लिए STOP लिखें।',
+  ta: 'செய்திகளை நிறுத்த STOP என அனுப்பவும்.',
+};
 export function Customer() {
   const token = location.hash.slice(1);
   const poll = usePoll<Chat>('chat', token);
@@ -118,13 +119,28 @@ export function Customer() {
     <div className="phone-bg">
       <section className="phone">
         <header>
-          <Package size={30} />
           <div>
-            <h2>
-              Dellivery <ShieldCheck size={17} />
-            </h2>
-            <small>{chat?.brand} · Delivery support</small>
+            <h1>{chat?.brand || 'Dellivery'}</h1>
+            <small>Delivery help by Dellivery</small>
           </div>
+          {chat?.status === 'active' && (
+            <label className="language" title="Change language">
+              <Languages size={19} />
+              <select
+                aria-label="Change language"
+                disabled={busy}
+                value=""
+                onChange={(e) => send(e.currentTarget.value)}
+              >
+                <option value="" disabled>
+                  Language
+                </option>
+                {['English', 'Hinglish', 'हिंदी', 'தமிழ்'].map((lang) => (
+                  <option key={lang}>{lang}</option>
+                ))}
+              </select>
+            </label>
+          )}
         </header>
         {poll.error && (
           <div className="warning" role="alert">
@@ -134,7 +150,7 @@ export function Customer() {
         {!chat && !poll.error && <div className="foot">Loading conversation…</div>}
         {chat && (
           <>
-            <Transcript messages={chat.messages} customer />
+            <Transcript messages={chat.messages} />
             <DeliveryStatus delivery={delivery} />
             {['pending', 'uncertain', 'stopping'].includes(chat.status) && (
               <div className="warning" role="status">
@@ -143,12 +159,9 @@ export function Customer() {
                   : 'Checking with the courier. Please don’t resend your confirmation.'}
               </div>
             )}
-            {!done && chat.status === 'active' && (
+            {!done && chat.status === 'active' && chat.choices.length > 0 && (
               <div className="choices">
-                {(chat.choices.length
-                  ? chat.choices
-                  : ['English', 'Hinglish', 'हिंदी', 'தமிழ்']
-                ).map((s) => (
+                {chat.choices.map((s) => (
                   <button disabled={busy} key={s} onClick={() => send(s)}>
                     {s}
                   </button>
@@ -173,7 +186,10 @@ export function Customer() {
                 </div>
               </>
             ) : (
-              <Composer hint="Message" delivery={delivery} busy={false} />
+              <footer>
+                <Composer hint="Message" delivery={delivery} busy={false} />
+                <small>{stopHelp[chat.lang] || stopHelp.en}</small>
+              </footer>
             )}
           </>
         )}

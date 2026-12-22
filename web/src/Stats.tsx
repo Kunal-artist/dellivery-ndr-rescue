@@ -1,80 +1,28 @@
-import { CircleCheck, Clock3, Phone, Target } from 'lucide-react';
 import { useState } from 'react';
 import { costs, langs, metrics, outcomes, type Item } from './data';
 
-function Spark({ values, color, id }: { values: number[]; color: string; id: number }) {
-  const max = Math.max(1, ...values);
-  const points = values.map((v, i) => [i * 18, 34 - (v * 30) / max]);
-  let path = 'M' + points[0].join(',');
-  points.slice(1).forEach(([x, y], i) => {
-    path += ' C' + (x - 9) + ',' + points[i][1] + ' ' + (x - 9) + ',' + y + ' ' + x + ',' + y;
-  });
-  return (
-    <svg viewBox="0 0 126 36" className="spark" aria-hidden="true">
-      <defs>
-        <linearGradient id={'c' + id} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={color} stopOpacity=".18" />
-          <stop offset="100%" stopColor={color} stopOpacity=".04" />
-        </linearGradient>
-      </defs>
-      <path d={path + ' L126,36 H0 Z'} fill={'url(#c' + id + ')'} />
-      <path d={path} fill="none" stroke={color} strokeWidth="1.9" />
-    </svg>
-  );
-}
 export function Stats({ rows }: { rows: Item[] }) {
   const { count, resolved, rate, median, cases } = metrics(rows);
-  const sorted = [...cases].sort((a, b) => a.opened - b.opened);
-  const trends = Array.from({ length: 8 }, (_, i) =>
-    metrics(sorted.slice(0, Math.ceil((sorted.length * (i + 1)) / 8))),
-  );
   const cards = [
-    {
-      name: 'Contacted',
-      icon: Phone,
-      value: count,
-      color: '#1685fa',
-      values: trends.map((t) => t.count),
-    },
-    {
-      name: 'Resolved',
-      icon: CircleCheck,
-      value: resolved,
-      color: '#0bad52',
-      values: trends.map((t) => t.resolved),
-    },
-    {
-      name: 'Provisional rescue',
-      icon: Target,
-      value: rate === null ? '—' : rate.toFixed(1) + '%',
-      color: '#9439ed',
-      values: trends.map((t) => t.rate ?? 0),
-    },
-    {
-      name: 'Median resolution',
-      icon: Clock3,
-      value: median === null ? '—' : Math.round(median) + ' min',
-      color: '#f48318',
-      values: trends.map((t) => t.median ?? 0),
-    },
-  ];
+    ['Contacted', count, 'Contacted'],
+    ['Resolved', resolved, 'Resolved'],
+    ['Provisional rescue', rate === null ? '—' : rate.toFixed(1) + '%', 'Rescue %'],
+    ['Median time to resolve', median === null ? '—' : Math.round(median) + ' min', 'Median'],
+    [
+      'Waiting for a person',
+      cases.filter((i) => i.status === 'needs_ops' || i.status === 'uncertain').length,
+      'Waiting',
+    ],
+  ] as const;
   return (
-    <section className="stats surface" aria-label="Shipment metrics">
-      {cards.map(({ name, icon: Icon, value, color, values }, i) => (
-        <div
-          key={name}
-          title={
-            i === 2
-              ? 'Provisional recoveries / contacted shipments'
-              : 'Cumulative by shipment opening time'
-          }
-        >
+    <section className="stats" aria-label="Shipment metrics">
+      {cards.map(([name, value, short]) => (
+        <div key={name}>
           <div className="metric">
-            <Icon size={19} />
-            {name}
+            <span className="long">{name}</span>
+            <span className="short">{short}</span>
           </div>
           <strong>{value}</strong>
-          {cases.length >= 2 && <Spark values={values} color={color} id={i} />}
         </div>
       ))}
     </section>
