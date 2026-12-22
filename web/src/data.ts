@@ -25,11 +25,18 @@ export type Item = {
 export type Inbox = {
   cases: Item[];
   demo: boolean;
+  voice?: boolean;
   templates: Record<string, string>;
   warnings: string[];
 };
 export type Msg = { at: number; actor: string; text: string; client_id?: string };
+export type VoiceCall = {
+  status: 'ringing' | 'answered' | 'missed' | 'declined' | 'ended';
+  expires: number;
+  lang: 'en' | 'hinglish' | 'hi' | 'ta';
+};
 export type Chat = {
+  call?: VoiceCall | null;
   version: number;
   messages: Msg[];
   status: string;
@@ -38,6 +45,8 @@ export type Chat = {
   brand: string;
 };
 export type Detail = Item & {
+  call?: VoiceCall | null;
+  can_ring?: boolean;
   templates: Record<string, string>;
   token: string;
   messages: Msg[];

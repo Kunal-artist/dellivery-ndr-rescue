@@ -95,8 +95,22 @@ def attempt_rank(ndr):
     return (int(number) if number.isdecimal() and len(number) <= 6 else 1, at)
 
 
+def end_call(case, now, status="ended"):
+    call = case.get("call")
+    if call and call["status"] in ("ringing", "answered"):
+        call["status"] = status
+        event(case, now, "Voice call " + status)
+
+
+def remind(case, now):
+    case.update(reminded=True, reminded_at=now)
+    message(case, now, "agent", dialogue.reminder(case["state"]["lang"]))
+    case["timeline"][-1]["label"] = "One reminder sent"
+
+
 def retire(cases, now, status, reason):
     for old in cases:
+        end_call(old, now)
         old["status"] = status
         old["state"] = {"lang": old["state"]["lang"]}
         event(old, now, reason)
@@ -104,10 +118,11 @@ def retire(cases, now, status, reason):
 
 
 class Workflow:
-    def __init__(self, store: Store, tms: Tms, clock=time.time, *, gemini=None):
+    def __init__(self, store: Store, tms: Tms, clock=time.time, *, gemini=None, voice_key=None):
         self.gemini = gemini
         self.starts = threading.Lock()
         self.store, self.tms, self.clock = store, tms, clock
+        self.voice_tenant = self.tenant(voice_key) if voice_key else None
         self.locks = [threading.RLock() for _ in range(257)]
 
     def _lock(self, contact):
@@ -231,6 +246,7 @@ class Workflow:
                 and dialogue.acknowledgement(text, c["outcome"])
             ):
                 return []
+            end_call(c, now)
             c["replied"] = True
             message(c, now, "customer", text, client_id)
             if not stop and c["status"] != "active":
@@ -370,6 +386,7 @@ class Workflow:
                 raise Blocked()
             if expected_version is not None and c["version"] != expected_version:
                 raise Blocked()
+            end_call(c, self.clock())
             if not take and c.get("dispatch_review"):
                 if resolution != "Dispatch confirmed correction":
                     raise Blocked()
@@ -415,6 +432,73 @@ class Workflow:
             message(c, self.clock(), "ops", HUMAN[template][index], client_id)
             self.store.save(c)
 
+    def _can_call(self, c):
+        return (
+            c["tenant"] == self.voice_tenant
+            and c["status"] == "active"
+            and not c["replied"]
+            and not c.get("cancel_silence")
+            and not c.get("call")
+            and not self._blocked(c)
+        )
+
+    def _ring(self, c, now):
+        c.setdefault("reminded_at", c["updated"])
+        c["call"] = dict(status="ringing", lang=c["state"]["lang"], expires=now + 60)
+        event(c, now, "Voice call started", "Customer chat")
+        self.store.save(c)
+
+    def demo_call(self, cid, expected_version):
+        # Simulator-only shortcut. The API never routes this to a phone provider.
+        with self._lock(self.store.read(cid)["contact"]):
+            c = self.store.read(cid)
+            if not self._can_call(c) or (
+                expected_version is not None and expected_version != c["version"]
+            ):
+                raise Blocked()
+            now = self.clock()
+            if not c["reminded"]:
+                remind(c, now)
+            self._ring(c, now)
+
+    def voice_action(self, cid, action, language=None):
+        with self._lock(self.store.read(cid)["contact"]):
+            c = self.store.read(cid)
+            now = self.clock()
+            call = c.get("call")
+            if (
+                c["status"] != "active"
+                or self._blocked(c)
+                or not call
+                or now >= call["expires"]
+                or c["tenant"] != self.voice_tenant
+            ):
+                raise Blocked()
+            if language in ("en", "hinglish", "hi", "ta"):
+                call["lang"] = c["state"]["lang"] = language
+            if call["status"] == "ringing" and action == "answer":
+                call.update(status="answered", expires=now + 180)
+                event(c, now, "Voice call answered")
+            elif call["status"] == "ringing" and action == "decline":
+                end_call(c, now, "declined")
+            elif call["status"] == "answered" and action in ("end", "reschedule", "operator"):
+                end_call(c, now)
+                if action != "end":
+                    lang = call["lang"]
+                    c["replied"] = True
+                    if action == "operator":
+                        c["status"] = "needs_ops"
+                        event(c, now, "Voice requested operator")
+                        message(c, now, "agent", dialogue.handoff(lang))
+                    else:
+                        # Voice can request a draft, never approve a booking.
+                        c["state"] = dict(lang=lang, wanted="day", flow="reattempt", draft={})
+                        event(c, now, "Voice requested another attempt")
+                        message(c, now, "agent", say(lang, "day"))
+            else:
+                raise Blocked()
+            self.store.save(c)
+
     def tick(self):
         now = self.clock()
         for cid, _ in self.store.jobs(now):
@@ -435,14 +519,21 @@ class Workflow:
                     or self._blocked(c)
                 ):
                     continue
+                call = c.get("call")
+                if call and call["status"] in ("ringing", "answered") and now >= call["expires"]:
+                    end_call(c, now, "missed" if call["status"] == "ringing" else "ended")
+                    self.store.save(c)
                 task = due(c["opened"], now, c["reminded"])
+                since = now - c.get("reminded_at", c["updated"])
                 if task == "remind":
-                    c["reminded"] = True
-                    message(c, now, "agent", dialogue.reminder(c["state"]["lang"]))
-                    c["timeline"][-1]["label"] = "One reminder sent"
-                elif task == "handoff" and now >= c["updated"] + 3600:
+                    remind(c, now)
+                elif task == "handoff" and since >= 3600:
                     c["status"] = "needs_ops"
+                    end_call(c, now)
                     event(c, now, "No reply · sent to desk")
+                elif c["reminded"] and 1800 <= since < 3600 and self._can_call(c):
+                    self._ring(c, now)
+                    continue
                 else:
                     continue
                 self.store.save(c)

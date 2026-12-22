@@ -11,6 +11,8 @@
 !web/src/*
 !web/src/fonts/
 !web/src/fonts/*
+!web/src/voice/
+!web/src/voice/*.mp3
 **/__pycache__/
 **/*.pyc
 **/node_modules

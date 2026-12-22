@@ -32,6 +32,7 @@ class Store:
                 CREATE INDEX IF NOT EXISTS inbox ON cases(tenant,updated DESC);
                 CREATE TABLE IF NOT EXISTS stops(
                     tenant TEXT,contact TEXT,PRIMARY KEY(tenant,contact));
+                CREATE TABLE IF NOT EXISTS call_deadlines(id TEXT PRIMARY KEY, expires REAL);
                 CREATE TABLE IF NOT EXISTS checkpoints(tenant TEXT PRIMARY KEY, data BLOB);
                 CREATE INDEX IF NOT EXISTS audience ON cases(tenant,contact);
                 CREATE TABLE IF NOT EXISTS shipments(id TEXT PRIMARY KEY, shipment TEXT NOT NULL);
@@ -176,6 +177,26 @@ class Store:
                 )
                 if not changed.rowcount:
                     raise Stale()
+                db.execute("DELETE FROM call_deadlines WHERE id=?", (old["id"],))
+            if call := case.get("call"):
+                # A missed call updates the timeline, but never postpones handoff.
+                if (
+                    case["status"] == "active"
+                    and not case["replied"]
+                    and not case.get("cancel_silence")
+                ):
+                    review = max(case["opened"] + 5400, case["reminded_at"] + 3600)
+                    deadline = (
+                        min(review, call["expires"])
+                        if call["status"] in ("ringing", "answered")
+                        else review
+                    )
+                    db.execute(
+                        "INSERT OR REPLACE INTO call_deadlines VALUES(?,?)",
+                        (case["id"], deadline),
+                    )
+                else:
+                    db.execute("DELETE FROM call_deadlines WHERE id=?", (case["id"],))
             if suppress:
                 db.execute(
                     "INSERT OR IGNORE INTO stops VALUES (?,?)", (case["tenant"], case["contact"])
@@ -216,8 +237,8 @@ class Store:
             return db.execute(
                 """SELECT id,tenant FROM cases WHERE
                 status IN ('pending','uncertain','stopping') OR
-                (status='active' AND updated <= ?) ORDER BY updated""",
-                (now - 1800,),
+                (status='active' AND (updated <= ? OR id IN (SELECT id FROM call_deadlines WHERE expires<=?))) ORDER BY updated""",
+                (now - 1800, now),
             ).fetchall()
 
     def checkpoint(self, tenant, *cursor):

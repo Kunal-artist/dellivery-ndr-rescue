@@ -1,3 +1,4 @@
+import { Voice } from './Voice';
 import { Languages } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { usePoll, useDelivery, DeliveryStatus, type Delivery } from './sync';
@@ -150,6 +151,15 @@ export function Customer() {
         {!chat && !poll.error && <div className="foot">Loading conversation…</div>}
         {chat && (
           <>
+            {chat.call && ['ringing', 'answered'].includes(chat.call.status) && (
+              <Voice
+                call={chat.call}
+                token={token}
+                accept={poll.accept}
+                refresh={poll.refresh}
+                stop={() => send('STOP')}
+              />
+            )}
             <Transcript messages={chat.messages} />
             <DeliveryStatus delivery={delivery} />
             {['pending', 'uncertain', 'stopping'].includes(chat.status) && (

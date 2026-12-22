@@ -56,10 +56,18 @@ def summary(case):
     )
 
 
+def call_state(case):
+    call = case.get("call")
+    if call and case["status"] == "active":
+        return {key: call[key] for key in ("status", "lang", "expires")}
+    return None
+
+
 def chat(case):
     lang = case["state"]["lang"]
     choices = suggest(lang) if case["state"].get("proposal") else []
     return dict(
+        call=call_state(case),
         messages=case["messages"],
         version=case["version"],
         status=case["status"],
@@ -89,8 +97,13 @@ def detail(case, token, history=()):
     return dict(
         **summary(case),
         templates={key: copy[lang] for key, copy in HUMAN.items()},
+        call=call_state(case),
         messages=case["messages"],
         timeline=case["timeline"],
+        can_ring=case["status"] == "active"
+        and not case["replied"]
+        and not case.get("call")
+        and not case.get("cancel_silence"),
         dispatch_review=case.get("dispatch_review", False),
         related=[
             dict(attempt=c["ndr"].get("attempt_no", 1), status=c["status"], timeline=c["timeline"])

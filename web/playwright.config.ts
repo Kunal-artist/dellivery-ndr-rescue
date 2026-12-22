@@ -23,9 +23,11 @@ export default defineConfig({
       TMS_API_KEY: '',
       GEMINI_API_KEY: '',
       ENABLE_EVAL: 'false',
+      ENABLE_VOICE: 'true',
+      VOICE_TRIAL_AWB: '',
       OPS_TOKEN: '',
     },
     url: 'http://127.0.0.1:8096/healthz',
-    timeout: scale ? 420000 : 30000,
+    timeout: scale ? 420000 : 90000,
   },
 });

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowLeft, Check, Copy, ExternalLink, Info, X } from 'lucide-react';
+import { PhoneCall, ArrowLeft, Check, Copy, ExternalLink, Info, X } from 'lucide-react';
 import { dateLabel, fmt, langs, reasons, states, outcomes, type Detail, type Inbox } from './data';
 import { DeliveryStatus, SyncStatus, type Delivery } from './sync';
 import { Transcript, Composer } from './Chat';
@@ -209,6 +209,29 @@ export function Case({
       {error && (
         <div className="warning" role="alert">
           {error}
+        </div>
+      )}
+      {inbox.demo && inbox.voice && c.can_ring && (
+        <div className="voice-demo">
+          <span>No reply yet</span>
+          <button
+            disabled={busy || !!delivery.pending}
+            title="Simulate 60 minutes of silence and ring the customer chat"
+            onClick={() => act('voice', 'demo')}
+          >
+            <PhoneCall size={15} />
+            Demo voice call
+          </button>
+        </div>
+      )}
+      {c.call && ['ringing', 'answered'].includes(c.call.status) && (
+        <div className="voice-demo" role="status">
+          <span>
+            {c.call.status === 'ringing' ? 'Ringing customer chat…' : 'Voice call answered'}
+          </span>
+          <a href={'/chat#' + c.token} target="_blank" rel="noreferrer">
+            View customer call
+          </a>
         </div>
       )}
       <Transcript messages={c.messages} />

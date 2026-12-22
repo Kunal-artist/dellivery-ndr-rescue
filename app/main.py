@@ -41,6 +41,10 @@ class ChatText(Text):
     expected_version: int | None = Field(default=None, ge=1)
 
 
+class CallAction(Text):
+    lang: str | None = Field(default=None, pattern="^(en|hinglish|hi|ta)$")
+
+
 class New(Body):
     reason: str
     lang: str | None = None
@@ -71,7 +75,10 @@ def create_app(live=None):
         quota_path=home / "quota.sqlite",
     )
     gemini = Gemini.configured(home / "gemini-quota.sqlite")
-    evaluator = Workflow(Store(home / "live.sqlite", secret), live, gemini=gemini)
+    voice = os.getenv("ENABLE_VOICE", "true" if not key else "false").lower() == "true"
+    evaluator = Workflow(
+        Store(home / "live.sqlite", secret), live, gemini=gemini, voice_key=key if voice else None
+    )
     simulator = None
     if key:
         desk = evaluator
@@ -82,6 +89,7 @@ def create_app(live=None):
             Store(home / "demo.sqlite", secret),
             Tms("https://simulator.test", simulator.transport, limit=None),
             gemini=gemini,
+            voice_key=key if voice else None,
         )
     tenant = desk.tenant(key)
     stop = Event()
@@ -229,11 +237,17 @@ def create_app(live=None):
         )
         return views.chat(scoped(c["id"]))
 
+    @app.post("/api/chat/call")
+    def voice_action(body: CallAction, c=Depends(public_case)):
+        desk.voice_action(c["id"], body.text, body.lang)
+        return views.chat(scoped(c["id"]))
+
     @app.get("/api/ops", dependencies=[Depends(authorize)])
     def inbox():
         return dict(
             cases=[views.summary(c) for c in desk.store.inbox(tenant)],
             demo=bool(simulator),
+            voice=voice,
             templates={k: v[0] for k, v in HUMAN.items()},
             warnings=sorted(failures),
         )
@@ -267,6 +281,8 @@ def create_app(live=None):
             desk.human(
                 cid, body.text, client_id=body.client_id, expected_version=body.expected_version
             )
+        elif action == "voice" and simulator and voice:
+            desk.demo_call(cid, body.expected_version)
         elif action == "simulate" and simulator:
             desk.receive(
                 cid, body.text, client_id=body.client_id, expected_version=body.expected_version
