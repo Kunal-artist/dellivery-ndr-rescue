@@ -2,13 +2,19 @@
 
 import hashlib
 import os
+import secrets
+import socket
 import sys
 import tempfile
 import time
+from contextlib import closing, contextmanager
 from datetime import datetime, timedelta
+from threading import Thread
+from unittest.mock import patch
 
 import httpx
-from fastapi.testclient import TestClient
+import uvicorn
+from cryptography.fernet import Fernet
 
 from app.main import create_app
 from app.tms import BASE_URL, Tms
@@ -25,7 +31,7 @@ class LoseOneReply(httpx.HTTPTransport):
         if (
             not self.lost
             and request.url.path.endswith("/reattempt")
-            and response.status_code == 200
+            and 200 <= response.status_code < 300
         ):
             self.lost = True
             response.close()
@@ -36,6 +42,34 @@ class LoseOneReply(httpx.HTTPTransport):
 def require(condition, message):
     if not condition:
         raise SystemExit(message)
+
+
+@contextmanager
+def loopback(app):
+    """Exercise the HTTP boundary without exposing the test server on the LAN."""
+    server = uvicorn.Server(
+        uvicorn.Config(app, access_log=False, log_level="error", log_config=None)
+    )
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        origin = f"http://127.0.0.1:{sock.getsockname()[1]}"
+        thread = Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
+        thread.start()
+        try:
+            deadline = time.monotonic() + 30
+            while not server.started:
+                require(
+                    thread.is_alive() and time.monotonic() < deadline, "Local judge startup failed"
+                )
+                time.sleep(0.05)
+            with httpx.Client(base_url=origin, timeout=90, trust_env=False) as api:
+                require(api.get("/healthz").json()["workers"] == "ok", "Worker check failed")
+                require(api.get("/api/ops").status_code == 401, "Operator auth missing")
+                yield api
+        finally:
+            server.should_exit = True
+            thread.join(10)
+            require(not thread.is_alive(), "Local judge did not shut down")
 
 
 def verify(key):
@@ -56,9 +90,20 @@ def verify(key):
         ("CUSTOMER_REFUSED", "hi", ["वापस भेज दीजिए", "हाँ"], "RTO_CONFIRMED"),
         ("CUSTOMER_NOT_REACHABLE", "ta", ["STOP"], "CUSTOMER_OPTED_OUT"),
     ]
-    with tempfile.TemporaryDirectory() as home:
-        os.environ.update(RESCUE_HOME=home, ENABLE_EVAL="true", TMS_API_KEY="", GEMINI_API_KEY="")
-        with TestClient(create_app(live=tms)) as api:
+    with (
+        closing(tms),
+        tempfile.TemporaryDirectory() as home,
+        patch.dict(
+            os.environ,
+            RESCUE_HOME=home,
+            ENABLE_EVAL="true",
+            TMS_API_KEY="",
+            GEMINI_API_KEY="",
+            OPS_TOKEN=secrets.token_urlsafe(),
+            DATA_KEY=Fernet.generate_key().decode(),
+        ),
+    ):
+        with loopback(create_app(live=tms)) as api:
             rows, cursor = next(tms.pages(key))
             require(len(rows) == 50 and cursor == "2", "Unexpected first page")
             more, _ = next(tms.pages(key, cursor))
@@ -91,12 +136,23 @@ def verify(key):
                 start = api.post(routes, json=dict(awb=awb, tms_api_key=key))
                 require(start.status_code == 200 and start.json()["messages"], "Start failed")
                 path = routes + "/" + start.json()["conversation_id"] + "/messages"
-                for turn in turns:
+                for index, turn in enumerate(turns):
                     reply = api.post(path, json=dict(text=turn.format(pin=pin)))
                     require(
                         reply.status_code == 200 and reply.json()["messages"],
                         f"{event} turn failed ({reply.status_code})",
                     )
+                    if index == 0 and event == "REATTEMPT_SCHEDULED":
+                        initial = tms.shipment(key, awb)
+                        require(
+                            not any(x["event"] == event for x in initial["timeline"]),
+                            "Booked before consent",
+                        )
+                duplicate = api.post(path, json={"text": turns[-1]})
+                require(
+                    duplicate.status_code == 200 and duplicate.json() == {"messages": []},
+                    "Duplicate approval was not silent",
+                )
                 if event == "CUSTOMER_OPTED_OUT":
                     require(
                         api.post(path, json={"text": "hello"}).json()["messages"] == [],
@@ -124,7 +180,6 @@ def verify(key):
                         "Address mismatch",
                     )
                 print(event, "verified once")
-    tms.close()
 
 
 if __name__ == "__main__":

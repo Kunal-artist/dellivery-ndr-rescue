@@ -81,3 +81,31 @@ def test_release_probe_uses_exact_hooks_and_no_business_mutation(hosted):
                 probe(http, judge=True)
     finally:
         tms.close()
+
+
+def test_judge_over_loopback_http(tmp_path, monkeypatch):
+    from scripts.verify_sandbox import loopback
+
+    monkeypatch.setenv("RESCUE_HOME", str(tmp_path))
+    monkeypatch.setenv("OPS_TOKEN", "synthetic-operator-token")
+    monkeypatch.setenv("ENABLE_EVAL", "true")
+    monkeypatch.setenv("GEMINI_API_KEY", "")
+    monkeypatch.setenv("TMS_API_KEY", "")
+    sim = Simulator([dict(awb="DLTEST", ndr_id="N1", reason_code="CUSTOMER_NOT_REACHABLE")])
+    tms = Tms("https://test.invalid", sim.transport, limit=None, sleep=lambda _: None)
+    try:
+        with loopback(create_app(live=tms)) as http:
+            root = "/api/eval/conversations"
+            start = http.post(root, json={"awb": "DLTEST", "tms_api_key": "tenant"}).json()
+            assert set(start) == {"conversation_id", "messages"} and start["messages"]
+            path = root + "/" + start["conversation_id"] + "/messages"
+            assert http.post(path, json={"text": "UPI link bhej do"}).json()["messages"]
+            assert not sim.effects
+        with loopback(create_app(live=tms)) as http:
+            sim.drop_next = True
+            result = http.post(path, json={"text": "haan ji"}).json()
+            assert set(result) == {"messages"} and set(result["messages"][0]) == {"text"}
+            assert http.post(path, json={"text": "haan ji"}).json() == {"messages": []}
+            assert [x["action"] for x in sim.effects] == ["prepaid"]
+    finally:
+        tms.close()
