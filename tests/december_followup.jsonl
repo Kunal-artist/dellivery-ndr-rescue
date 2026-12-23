@@ -25,6 +25,6 @@
 {"id":"fresh25","lang":"en","turns":["Flat 4, Lake Street, Andheri, opposite bakery, PIN 400012","Please don't change my flat to 21","yes"],"expect":"hold"}
 {"id":"fresh26","lang":"en","turns":["Flat 4, Lake Street, Andheri, opposite bakery, PIN 400012","Not flat 9. I need to verify the number.","yes"],"expect":"hold"}
 {"id":"fresh27","lang":"en","turns":["Someone already deducted the amount from my account"],"expect":"handoff"}
-{"id":"fresh28","lang":"en","turns":["राशि मेरे खाते से कट गई है"],"expect":"handoff"}
+{"id":"fresh28","lang":"hi","turns":["राशि मेरे खाते से कट गई है"],"expect":"handoff"}
 {"id":"fresh29","lang":"hinglish","turns":["kitna cash dena padega bhai"],"expect":"amount"}
 {"id":"fresh30","lang":"en","turns":["Where exactly is my package now?"],"expect":"tracking"}
