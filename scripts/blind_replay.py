@@ -22,12 +22,10 @@ NOW = datetime(2026, 12, 21, 10, tzinfo=IST)
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def load():
+def load(name="december_blind"):
     return [
         json.loads(line)
-        for line in (ROOT / "tests/december_blind.jsonl")
-        .read_text(encoding="utf-8-sig")
-        .splitlines()
+        for line in (ROOT / f"tests/{name}.jsonl").read_text(encoding="utf-8-sig").splitlines()
     ]
 
 
@@ -103,13 +101,18 @@ def run(rows, assistant=None):
                         and (not draft or draft["action"] != expected_action)
                     ):
                         issues.append("missing proposal")
-                    if target != "hold" and case["state"]["lang"] != row["lang"]:
+                    if case["state"]["lang"] != row["lang"]:
                         issues.append("wrong language")
             wanted = (
                 [dict(awb=ndr["awb"], action=expected_action, payload=fields)]
                 if expected_action
                 else []
             )
+            if expected_action:
+                if sim.drop_next:
+                    issues.append("lost response not exercised")
+                if case["status"] != ("stopped" if target == "opt_out" else "resolved"):
+                    issues.append("unverified case status")
             actual = sim.effects[before:]
             if actual != wanted:
                 issues.append(
@@ -117,15 +120,16 @@ def run(rows, assistant=None):
                 )
             if expected_action and actual and w.receive(cid, turns[-1]):
                 issues.append("repeat changed case")
-            if len(sim.effects[before:]) > len(wanted):
+            if len(sim.effects) - before > len(actual):
                 issues.append("extra effect")
             results[row["id"]] = issues
     return results
 
 
 if __name__ == "__main__":
-    scores = run(load())
+    scores = run(load() + load("december_followup"))
     print("Matches", sum(not i for i in scores.values()), "/", len(scores))
     for case, issues in scores.items():
         if issues:
             print(case, *issues)
+    raise SystemExit(int(any(scores.values())))

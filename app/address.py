@@ -50,7 +50,7 @@ EXISTING = re.compile(rf"^(?:{UNIT_LABEL}[ :#-]+)?(?P<number>{NUMBER})(?=,|\s|$)
 CHANGE = re.compile(
     rf"(?:(?:actually|oops|sorry|please|pls|wrong|the|my|only|from|correct|update|change|use|new|is|it'?s|to|instead|number|should|be|{UNIT_LABEL})[,: ]+){{0,14}}"
     rf"(?:(?P<old>{NUMBER}) (?:to|should be|is wrong[,]? use) (?:{UNIT_LABEL} )?)?"
-    rf"(?P<new>{NUMBER})(?: instead of (?:{UNIT_LABEL} )?(?P<previous>{NUMBER})| instead| please| hai| है|"
+    rf"(?P<new>{NUMBER})(?: instead of (?:{UNIT_LABEL} )?(?P<previous>{NUMBER})(?: please)?| instead| please| hai| है|"
     r"(?: now)?[,]? same (?:street|road|address)(?: as before)?)?",
     re.I,
 )
@@ -65,6 +65,14 @@ STREET_CHANGE = re.compile(
 
 def extract(text: str, fields: dict, wanted: str | None, serviceable) -> tuple[dict, str | None]:
     out = fields.copy()
+    # An objection referring to a unit is never a replacement address.
+    if re.search(
+        rf"\b(?:not|never|don'?t|do not|avoid)\b[^.,;]{{0,22}}(?<!\w){UNIT_LABEL}[ :#-]+{NUMBER}\b|"
+        rf"(?<!\w){UNIT_LABEL}[ :#-]+{NUMBER} (?:is |was )?(?:incorrect|wrong|not right)\b",
+        text,
+        re.I,
+    ):
+        return {}, "review"
     if re.search(
         r"\bno (?:nearby )?landmark|(?:don'?t|do not) (?:have|know) (?:a |the )?landmark|"
         r"landmark (?:nahi|nhi|not available)|लैंडमार्क नहीं|அடையாளம் இல்லை",
@@ -149,7 +157,10 @@ def extract(text: str, fields: dict, wanted: str | None, serviceable) -> tuple[d
             out["line1"] = fields["line1"][:start] + change["new"] + fields["line1"][end:]
             body = ""
         elif re.search(r"\d", body) and (
-            re.match(
+            re.search(
+                r"\b(?:instead of|rather than|should be|keep|same as|instead please)\b", body, re.I
+            )
+            or re.match(
                 r"^(?:actually|sorry|please|wrong|use|change|update|correct|oops|it'?s|from|keep|replace|don'?t|do not)\b",
                 body,
                 re.I,

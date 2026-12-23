@@ -38,6 +38,7 @@ UNCLEAR_CONTACT = (
     r"(?:संदेश|मैसेज).{0,12}बंद (?:न|मत)|செய்தி.{0,20}நிறுத்த வேண்டாம்"
 )
 STOP = (
+    r"\b(?:no (?:more|further)|stop(?: all| sending)?|don'?t send) (?:whatsapp |sms |delivery |order )*(?:updates?|alerts?|messages?|notifications?)\b|"
     r"\b(?:take|remove|drop) (?:me|my (?:phone )?number) (?:off|from) "
     r"(?:(?:the|all|your|this|any|whatsapp|mailing|contact|sms|call|broadcast) ){0,5}lists?\b|"
     r"\b(?:msg|message|whatsapp|sms|call)s? (?:mt|mat) (?:kr\w*|kar\w*|bhej\w*)\b|"
@@ -79,6 +80,9 @@ ESCALATE = (
     r"एजेंट|इंसान|किसी से बात|कॉल करो|முகவரிடம்|மனித|நபரிடம் பேச|அழைக்கவும்"
 )
 REQUIRES_REVIEW = (
+    r"\b(?:deducted|debited|charged|took) (?:the |my )?(?:amount|money|payment|account|card|cash)\b|"
+    r"(?:पैसे|राशि|खाते|कार्ड).{0,28}(?:कट (?:गई|गया|गयी|गए|गये)|डेबिट)|"
+    r"(?:टीम|सपोर्ट).{0,22}से बात|"
     r"\b(?:(?:already |double )?charged (?:to|on|my|twice)|(?:card|wallet) (?:was |already )?charged|"
     r"(?:paise|paisa|amount|account|payment).{0,25}(?:kat|cut|debit) (?:gaye|gaya|gya|gye|hua))\b|"
     r"\b(?:marked|reported|says?|claimed|listed|flagged)\b.{0,45}\b(?:refused|not ordered|rejected|cancelled)\b|"
@@ -122,7 +126,7 @@ SCHEDULE = (
 )
 
 TRACKING = (
-    r"\b(?:where(?:'s| is| has)? (?:is |has )?(?:my |this |the )?(?:parcel|package|order|shipment|delivery)|"
+    r"\b(?:where(?:'s|(?: exactly)? (?:is|has))? (?:my |this |the )?(?:parcel|package|order|shipment|delivery)|"
     r"track (?:my|the|this) (?:order|parcel|package|shipment)|(?:parcel|order|shipment|package) (?:abhi )?kaha+n?)\b|"
     r"(?:सामान|ऑर्डर|आर्डर|पार्सल|पैकेज).{0,16}कहा[ँं]|(?:பார்சல்|ஆர்டர்|பொருள்).{0,18}எங்கே"
 )
@@ -137,6 +141,11 @@ AMOUNT = (
 # Reject the object of a negation, not the shipment. A new, explicit
 # delivery time in the same message can still start a fresh proposal.
 RETRACT = (
+    r"\b(?:never|don'?t|do not|not|no longer|won'?t|can'?t|cannot) "
+    r"(?:(?:ever|please|really|want|wish|need|asked|ask|agree|try|switch|change|use|to|a|the|my) ){0,6}"
+    r"(?:cancel|return|prepay|prepaid|upi|online payment|(?:digital |mobile )?wallet|payment link)\b|"
+    r"(?:वापस|रद्द|कैंसिल|भुगतान) (?:बिल्कुल |बिलकुल |तो )*न (?:कर|भेज)|"
+    r"(?:இணைப்பு|யுபிஐ|பணம் செலுத்த) வேண்டாம்|"
     r"\b(?:(?:won'?t|don'?t|can'?t|cannot) (?:let|allow) (?:me |us )?(?:to )?(?:take|accept|use) |"
     r"(?:refuse|decline) to )(?:pay|prepaid|upi|online)\b|"
     r"\b(?:cancel|wapas|vaapas|return|upi|prepaid|online) (?:bilkul |please |pls )+(?:mat|mt|nahi|nhi)\b|"
@@ -160,7 +169,7 @@ RETRACT = (
 # infer a specific action from an isolated word like "tomorrow" or "pay".
 UNDECIDED = (
     r"\b(?:if(?! possible\b)|unless|maybe|might|may be|perhaps|unsure|not sure|undecided|"
-    r"let (?:me (?:think|check|decide)|you know)|need (?:more )?time to (?:think|decide)|"
+    r"let (?:me (?:think|check|decide|verify)|you know)|(?:i'll|need to|have to) (?:check|verify|decide)|need (?:more )?time to (?:think|decide)|"
     r"will decide|i'll decide|agar|shayad|soch ke)\b|शायद|अगर|सोच कर|ஒருவேளை|முடிவு செய்து"
 )
 PAST_ABSENCE = (
@@ -484,7 +493,9 @@ def turn(
     partial = len(fields | schedule) < 2 and len(norm.split()) >= 3 and not affirmative
     if scheduling and not schedule and proposal:
         return question("day", {}, "reattempt")
-    if not schedule and (re.search(HOLD, norm) or re.search(PAST_ABSENCE, norm)):
+    if not schedule and (
+        slots.UNAVAILABLE.search(norm) or re.search(HOLD, norm) or re.search(PAST_ABSENCE, norm)
+    ):
         return current, say(lang, "edit"), None, None
     if (
         assist

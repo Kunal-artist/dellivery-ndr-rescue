@@ -55,9 +55,13 @@ OFFSET = re.compile(r"\b(?:in|after) (\d{1,3}|one|two|three) days?\b")
 
 
 UNAVAILABLE = re.compile(
-    r"\b(?:busy|travell?ing|away all day|nobody|no ?one(?:'s)? (?:will|is|going|can|at|home|there|around)|"
-    r"(?:slot |time )?is out|out of (?:station|the city)|ghar (?:kha+li|band)|"
-    r"(?:shehe?r|shahar|city|ghar) se baahar|(?:shehe?r|shahar|city|ghar) se bahar|"
+    r"\b(?:impossible|not a (?:good|suitable|convenient) time|occupied|skip|abroad|"
+    r"away (?:all day|from home|on|for)|leaving (?:town|the city)|out of (?:the )?country|"
+    r"on (?:a |the )?(?:holiday|vacation|flight|train|trip|bus|plane)|"
+    r"(?:at|in) (?:a |the )?(?:hospital|meeting|class|exam|conference|school|airport)|"
+    r"busy|travell?ing|nobody|no ?one(?:'s)? (?:will|is|going|can|at|home|there|around)|"
+    r"(?:slot |time )?is out|isn'?t (?:possible|good|convenient|available|suitable)|out of (?:station|the city)|ghar (?:kha+li|band)|"
+    r"(?:shehe?r|shahar|city|ghar) se ba+har|"
     r"koi (?:bhi )?(?:lene wala |ghar (?:pe |par )?)?(?:nahi|nhi))\b|"
     r"घर खाली|शहर से बाहर|कोई.{0,24}नहीं (?:मिल|हो|रहे)|யாரும்.{0,25}(?:இல்லை|மாட்ட)|"
     r"\b(?:not (?:going to )?(?:be |at )?(?:there|home|available|around|in|free|possible|good|feasible|suitable|convenient|okay|ok|working|at home)|"
@@ -80,9 +84,11 @@ def availability(text: str) -> tuple[str, str | None]:
     accepted, rejected, days = [], set(), []
     # An explicit replacement discards just the superseded period. A day
     # written before it still qualifies the replacement in the same clause.
-    text = re.sub(rf"{token(PERIOD)}\s+(?:ki jagah|की जगह|பதிலாக)\s+(?={token(PERIOD)})", " ", text)
     text = re.sub(
-        rf"({token(PERIOD)})\s+(?:rather than|instead of)\s+(?:{token(DAY)}\s+)?{token(PERIOD)}",
+        rf"{token(PERIOD)}\s+(?:ki jagah|की जगह|को छोड़कर|பதிலாக)\s+(?={token(PERIOD)})", " ", text
+    )
+    text = re.sub(
+        rf"({token(PERIOD)})\s+(?:rather than|instead of|in place of)\s+(?:the )?(?:{token(DAY)}\s+)?{token(PERIOD)}",
         r"\1",
         text,
     )
@@ -156,7 +162,7 @@ def parse(text: str, now: datetime, draft_date: str | None = None) -> dict:
     # The TMS accepts periods only. Never fall back to a prior slot when the
     # customer supplies a range, an ambiguous hour or an exact-time constraint.
     if re.search(
-        r"\b(?:half past|quarter (?:past|to)|midnight|(?:exactly |before |after |by |until |at )noon|noon sharp|"
+        r"\b(?:(?:before|by|until|after|at) (?:sunrise|sunset|dawn|dusk|daybreak|midday)|half past|quarter (?:past|to)|midnight|(?:exactly |before |after |by |until |at )noon|noon sharp|"
         r"(?:between|from|at|by|before|after|until) (?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve))\b",
         text,
     ):
