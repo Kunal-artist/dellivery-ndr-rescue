@@ -5,7 +5,8 @@ test('two desks can read and filter 2,000 imported NDRs', async ({ browser }) =>
   await Promise.all(
     pages.map(async (page, i) => {
       const started = Date.now();
-      const read = () => page.waitForResponse((r) => r.url().endsWith('/api/ops') && r.ok());
+      const read = () =>
+        page.waitForResponse((r) => r.url().endsWith('/api/ops') && (r.ok() || r.status() === 304));
       const initial = read();
       await page.goto('/');
       const payload = (await (await initial).body()).length;
@@ -15,6 +16,9 @@ test('two desks can read and filter 2,000 imported NDRs', async ({ browser }) =>
       const first = Date.now() - started;
       const next = await refresh;
       await next.finished();
+      expect(next.status()).toBe(304);
+      expect(next.request().headers()['if-none-match']).toBeTruthy();
+      expect(await page.locator('.row').count()).toBe(2000);
       const timing = next.request().timing();
       const query = page.getByPlaceholder(/Search shipments/);
       const searchStart = Date.now();
@@ -25,6 +29,7 @@ test('two desks can read and filter 2,000 imported NDRs', async ({ browser }) =>
       console.log({
         desk: i + 1,
         bytes: payload,
+        refreshStatus: next.status(),
         renderMs: first,
         refreshMs: Math.round(timing.responseEnd),
         searchAndSelectMs: Date.now() - searchStart,

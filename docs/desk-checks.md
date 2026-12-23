@@ -54,4 +54,17 @@ On Windows with Chrome, the two desks finished the following checks in one concu
 | 1 | 1,708 ms | 226 ms | 859,839 bytes | 333 ms |
 | 2 | 2,197 ms | 283 ms | 859,839 bytes | 198 ms |
 
-Both reads completed within the polling interval. The desk still downloads a full summary per refresh. Check bandwidth, CPU and latency again on the deployment before increasing the number of concurrent operators.
+Both reads completed within the polling interval. That baseline downloaded the full queue every three seconds.
+
+### Conditional refresh
+
+The desk now sends the inbox ETag with subsequent reads. An authenticated, unchanged inbox returns HTTP 304 with an empty body. The browser holds the last snapshot in memory. Sign-out clears it. A case insertion, message, takeover, retirement, worker warning or restart invalidates the snapshot. A changed queue still returns the full summary. Recheck bandwidth under sustained change before expanding to 40 operators.
+
+The simulator timestamps a new failed delivery at creation. Older records with no reliable failure time stay outside the outreach denominator.
+
+On 23 December 2026, the same 2,000-case test passed on both Chrome desks and the runner exited normally. Each initial response was 859,896 bytes. Both subsequent polls returned HTTP 304. Timings below describe one loopback run.
+
+| Desk | First render | Unchanged refresh | Refresh body | Search and open |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 2,726 ms | 13 ms | 0 bytes | 269 ms |
+| 2 | 2,846 ms | 12 ms | 0 bytes | 161 ms |

@@ -2,6 +2,7 @@
 
 import hmac
 import os
+import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
 from threading import Event, Thread
@@ -9,7 +10,7 @@ from threading import Event, Thread
 from cryptography.fernet import Fernet, InvalidToken
 from fastapi import FastAPI, HTTPException, Request, Depends
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, FileResponse
+from fastapi.responses import JSONResponse, FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ConfigDict
 
@@ -107,6 +108,7 @@ def create_app(live=None):
     tenant = desk.tenant(key)
     stop = Event()
     failures = set()
+    inbox_epoch = secrets.token_hex(12)
 
     def worker(name, fn, interval):
         while not stop.is_set():
@@ -265,13 +267,21 @@ def create_app(live=None):
         return chat_view(scoped(c["id"]))
 
     @app.get("/api/ops", dependencies=[Depends(authorize)])
-    def inbox():
+    def inbox(request: Request, response: Response):
+        # Authentication is evaluated even for an unchanged snapshot. Scope
+        # validators to this app lifetime and include worker degradation.
+        warnings = sorted(failures)
+        count, version = desk.store.inbox_revision(tenant)
+        tag = f'W/"{inbox_epoch}-{count}-{version}-{"-".join(warnings)}"'
+        response.headers["ETag"] = tag
+        if request.headers.get("If-None-Match") == tag:
+            return Response(status_code=304, headers={"ETag": tag})
         return dict(
             cases=[views.summary(c) for c in desk.store.inbox(tenant)],
             demo=bool(simulator),
             voice=voice,
             templates={k: v[0] for k, v in HUMAN.items()},
-            warnings=sorted(failures),
+            warnings=warnings,
         )
 
     @app.post("/api/ops", dependencies=[Depends(authorize)])

@@ -22,6 +22,8 @@ export function usePoll<T>(key: string, token?: string) {
     }
     const controller = new AbortController();
     const { signal } = controller;
+    // Memory only. Signing out or changing the resource drops this snapshot.
+    const previous = key === 'ops' ? {} : undefined;
     let timer: number,
       running = false,
       queued = false;
@@ -37,7 +39,7 @@ export function usePoll<T>(key: string, token?: string) {
           setSnapshot((old) => ({ ...(old.key === key ? old : { key }), slow: true }));
       }, 3000);
       try {
-        const data = await api<T>(key, undefined, token, signal);
+        const data = await api<T>(key, undefined, token, signal, previous);
         if (!signal.aborted)
           setSnapshot((old) => ({
             key,

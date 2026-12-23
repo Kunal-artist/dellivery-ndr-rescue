@@ -225,6 +225,15 @@ class Store:
                 ).fetchone()
             )
 
+    def inbox_revision(self, tenant):
+        # Cases are append-only and every save/retirement increments version.
+        # No decryption or summary generation needed for an unchanged poll.
+        with self.connect() as db:
+            return db.execute(
+                "SELECT count(*), coalesce(sum(version), 0) FROM cases WHERE tenant=?",
+                (tenant,),
+            ).fetchone()
+
     def inbox(self, tenant):
         with self.connect() as db:
             rows = db.execute(

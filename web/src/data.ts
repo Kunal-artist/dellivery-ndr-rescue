@@ -119,6 +119,7 @@ export async function api<T>(
   body?: object,
   token = sessionStorage.getItem('ops') || '',
   signal?: AbortSignal,
+  previous?: { tag?: string; data?: T },
 ): Promise<T> {
   const result = await fetch('/api/' + url, {
     signal: signal
@@ -127,16 +128,23 @@ export async function api<T>(
     method: body ? 'POST' : 'GET',
     headers: {
       'Content-Type': 'application/json',
+      ...(previous?.tag ? { 'If-None-Match': previous.tag } : {}),
       ...(token ? { Authorization: 'Bearer ' + token } : {}),
     },
     body: body ? JSON.stringify(body) : undefined,
   });
+  if (result.status === 304 && previous?.data !== undefined) return previous.data;
   if (result.status === 401 && url.startsWith('ops')) throw Error('login');
   if (result.status === 409)
     throw Error('Conversation changed. Review the latest messages before sending again.');
   if (!result.ok)
     throw Error((await result.json().catch(() => null))?.detail || 'Service unavailable');
-  return result.json();
+  const data = await result.json();
+  if (previous) {
+    previous.tag = result.headers.get('ETag') ?? undefined;
+    previous.data = data;
+  }
+  return data;
 }
 
 export function currentShipments(rows: Item[]) {
