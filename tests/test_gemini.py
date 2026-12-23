@@ -231,3 +231,42 @@ def test_missing_quota_store_falls_back_locally(tmp_path):
         assert client.reserve() == "quota unavailable"
     finally:
         client.http.close()
+
+
+@pytest.mark.parametrize("failure", ["HTTP 503", "unavailable"])
+def test_provider_outage_pauses_spending_then_recovers(monkeypatch, failure):
+    clock = 1200
+    monkeypatch.setattr("app.gemini.time.monotonic", lambda: clock)
+
+    def provider(request):
+        if clock < 1260:
+            if failure == "unavailable":
+                raise httpx.ReadTimeout("synthetic")
+            return httpx.Response(503)
+        return httpx.Response(
+            200,
+            json={
+                "candidates": [
+                    {
+                        "finishReason": "STOP",
+                        "content": {"parts": [{"text": json.dumps(suggestion("handoff"))}]},
+                    }
+                ]
+            },
+        )
+
+    client = Gemini("synthetic", transport=httpx.MockTransport(provider))
+    try:
+
+        def classify():
+            return client.interpret(NDR, {}, "how can I reach the driver")[1]
+
+        assert classify() == failure
+        clock += 59
+        assert classify() == "cooldown"
+        assert len(client.calls) == 1
+        clock += 1
+        assert classify() == "ok"
+        assert len(client.calls) == 2
+    finally:
+        client.http.close()

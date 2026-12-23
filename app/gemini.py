@@ -160,15 +160,13 @@ class Gemini:
     def _limit(self, times, now):
         if len(times) >= self.daily:
             return "daily limit"
-        if sum(t > now - 60 for t in times) >= self.rpm:
+        if time.monotonic() < self.resume or sum(t > now - 60 for t in times) >= self.rpm:
             return "cooldown"
         return None
 
     def reserve(self):
         """Reserve before sending, including failed attempts. Retain only timestamps."""
         with self.lock:
-            if time.monotonic() < self.resume:
-                return "cooldown"
             now = time.time()
             if self.quota_path is None:
                 self.calls = [t for t in self.calls if t > now - 86400]
@@ -187,6 +185,11 @@ class Gemini:
                     return status
             except sqlite3.Error:
                 return "quota unavailable"
+
+    def _cooldown(self, seconds):
+        # Do not spend another reservation on an immediate retry during an outage.
+        with self.lock:
+            self.resume = max(self.resume, time.monotonic() + seconds)
 
     def interpret(self, ndr, state, text):
         if state.get("flow") == "address_update" or ndr.get("reason_code") == "ADDRESS_ISSUE":
@@ -219,18 +222,19 @@ class Gemini:
         try:
             r = self.http.post(self.endpoint, json=data)
             if r.status_code != 200:
-                with self.lock:
-                    self.resume = time.monotonic() + (
-                        60 if r.status_code in (400, 401, 403, 404, 429) else 10
-                    )
+                self._cooldown(
+                    60 if r.status_code in (400, 401, 403, 404, 429) or r.is_server_error else 10
+                )
                 return None, "HTTP " + str(r.status_code)
             candidate = r.json()["candidates"][0]
             if not isinstance(candidate, dict) or candidate.get("finishReason") != "STOP":
                 return None, "incomplete"
             raw = candidate["content"]["parts"][0]["text"]
             return Hint.model_validate_json(raw), "ok"
+        except httpx.HTTPError:
+            self._cooldown(60)
+            return None, "unavailable"
         except (
-            httpx.HTTPError,
             ValueError,
             IndexError,
             KeyError,
