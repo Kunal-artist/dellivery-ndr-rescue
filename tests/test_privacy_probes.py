@@ -112,14 +112,15 @@ def test_credentials_cannot_be_used_as_landmarks(fragment, tmp_path, caplog):
     try:
         w = Workflow(Store(tmp_path / "cases.sqlite", Fernet.generate_key()), tms)
         cid = w.start("tenant-secret", NDR)["id"]
-        w.receive(cid, "Flat 72 Lake View 560001")
+        # Stay inside the Mumbai pilot zone so the test reaches landmark collection.
+        w.receive(cid, "Flat 72 Lake View 400013")
         assert w.store.read(cid)["state"]["wanted"] == "landmark"
         reply = w.receive(cid, fragment)
         assert not w.store.read(cid)["state"].get("proposal")
         assert fragment not in str(reply)
         w.receive(cid, "yes")
         assert not sim.effects
-        for value in [fragment, "tenant-secret", "DL99001", "560001"]:
+        for value in [fragment, "tenant-secret", "DL99001", "400013"]:
             assert value not in caplog.text
     finally:
         tms.close()
