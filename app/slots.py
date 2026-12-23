@@ -16,7 +16,7 @@ SLOTS = {
     "morning": r"morning|mornin|mrng|mrnng|moring|subah|subha|subh|savera|सुबह|सवेरे|காலை|kaalai|before lunch",
     "afternoon": r"afternoon|aftrnoon|aftnoon|aftrnun|aftrnon|noon|dopahar|dopehar|dupehar|dophar|dopher|दोपहर|மதியம்|மதியத்தில்",
     "evening": (
-        r"evening|evning|evenin|evng|eve|sha+m|शाम|सायं|மாலை|சாயங்காலம்|சாயந்திரம்|saayankalam|saayanga+lam|after (?:work|office)|"
+        r"evening|evning|evenin|evng|eve|sha+m|शाम|सायं|மாலை(?:யில்|க்கு)?|சாயங்காலம்|சாயந்திரம்|saayankalam|saayanga+lam|after (?:work|office)|"
         r"(?:office|kaam) ke baad|काम के बाद|வேலை முடிந்(?:து பிறகு|ததும்)"
     ),
 }
@@ -51,6 +51,65 @@ def remove_rejected(text):
 
 CLOCK = re.compile(r"(?<![\w:])(\d{1,2})(?::(\d\d))?(?:\s*([ap])\.?m\.?|(?<=:\d\d))(?!\w)")
 OFFSET = re.compile(r"\b(?:in|after) (\d{1,3}|one|two|three) days?\b")
+
+
+UNAVAILABLE = re.compile(
+    r"\b(?:not (?:going to )?(?:be |at )?(?:there|home|available|around|in|free|possible|good|feasible|suitable|convenient|okay|ok|working|at home)|"
+    r"unavailable|won'?t|can'?t|cannot|don'?t come|doesn'?t work|does not work|is bad|"
+    r"(?:be|am|at|in) (?:the )?(?:office|work|out|away)|out of town|"
+    r"office (?:mein|me|mai|pe|se) (?:hu|hun|hoon|rahunga|rahungi|hunga|hungi)|"
+    r"ghar (?:pe|par|mein) (?:nahi|nhi)|venam|vendam)\b|"
+    r"(?:घर (?:पर|पे|में) )?(?:नहीं|नही) (?:हूँ|हूं|रहूंगा|रहूँगा|रहूँगी|हो पाएगा)|"
+    r"मत (?:आ|भेज)|வேண்டாம்|வராத|முடியாது|வீட்டில் இல்லை|மாட்டேன்"
+)
+CLAUSE = re.compile(r"[,;।]|\.\s+|\b(?:but|instead try|lekin|magar)\b|लेकिन|ஆனால்")
+
+
+def availability(text: str) -> tuple[str, str | None]:
+    """Return usable timing and, for a declined period, its day without the slot.
+
+    Only share a day across clauses if the objection names a period. Declining
+    an entire day cannot imply permission for another time on that day.
+    """
+    accepted, rejected, days = [], set(), []
+    # A negative particle can separate two periods without punctuation.
+    text = re.sub(rf"(வேண்டாம்|vendam|venam)\s+(?={token(PERIOD)})", r"\1, ", text)
+    for clause in CLAUSE.split(text):
+        periods = {k for k, pattern in SLOTS.items() if re.search(token(pattern), clause)}
+        if not UNAVAILABLE.search(clause):
+            accepted.append(clause)
+            continue
+        if not periods:
+            # An objection to a day or clock without a period cannot be scoped.
+            return text, None
+        rejected.update(periods)
+        days.extend(re.findall(token(DAY), clause))
+    if not rejected:
+        return text, None
+    remaining = " ".join(accepted)
+    requested = {k for k, pattern in SLOTS.items() if re.search(token(pattern), remaining)}
+    day = " ".join(days)
+    if not requested or requested & rejected:
+        return "", day
+    if not re.search(token(DAY), remaining) and not re.search(r"\d", remaining):
+        remaining += " " + day
+    return remaining, None
+
+
+def home_from(text: str) -> str | None:
+    """The customer may accept a broader slot, provided we disclose the gap."""
+    match = re.search(rf"\b(?:home|available|free|there) (?:only )?from {CLOCK.pattern}", text)
+    if (
+        not match
+        or len(CLOCK.findall(text)) != 1
+        or re.search(r"\b(?:until|before|after|to|exactly|sharp|between)\b", text)
+    ):
+        return None
+    hour, minute, suffix = match.groups()
+    if (suffix and not 1 <= int(hour) <= 12) or int(minute or 0) >= 60:
+        return None
+    hour = int(hour) % 12 + (12 if suffix == "p" else 0) if suffix else int(hour)
+    return f"{hour:02}:{int(minute or 0):02}"
 
 
 def parse(text: str, now: datetime, draft_date: str | None = None) -> dict:

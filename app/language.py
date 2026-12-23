@@ -137,6 +137,18 @@ COPY = {
     "morning": ("morning", "subah", "सुबह", "காலை"),
     "afternoon": ("afternoon", "dopahar", "दोपहर", "மதியம்"),
     "evening": ("evening", "shaam", "शाम", "மாலை"),
+    "other_slot": (
+        "Which other delivery window would work that day?",
+        "Us din kaunsa doosra time theek rahega?",
+        "उस दिन किस दूसरे समय पर आना ठीक रहेगा?",
+        "அன்று வேறு எந்த நேரம் வசதியாக இருக்கும்?",
+    ),
+    "window_only": (
+        "I can’t guarantee arrival from {time} onward. The courier can only book the full window.",
+        "{time} ke baad aane ki guarantee nahi hai. Sirf poora slot book ho sakta hai.",
+        "{time} के बाद पहुँचने की गारंटी नहीं है। केवल पूरा स्लॉट बुक हो सकता है।",
+        "{time} மணிக்குப் பிறகு வருவதை உறுதிசெய்ய முடியாது. முழு நேரப் பகுதியை மட்டுமே பதிவு செய்ய முடியும்.",
+    ),
     "confirm_reattempt": (
         "Shall I book another delivery for {date}, {slot}? Please confirm.",
         "{date}, {slot} ki delivery book kar doon? Confirm kijiye.",

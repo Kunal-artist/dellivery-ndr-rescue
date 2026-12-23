@@ -270,9 +270,15 @@ def turn(
     def finish(action: str) -> Reply:
         return current, say(lang, action), action, {} if action == "opt_out" else None
 
+    def summary(action: str, fields: dict) -> str:
+        prompt = confirmation(lang, action, fields)
+        if action == "reattempt" and current.get("available_from"):
+            return say(lang, "window_only", time=current["available_from"]) + " " + prompt
+        return prompt
+
     def propose(action: str, fields: dict) -> Reply:
         current.update(flow=action, draft=fields, proposal={"action": action, "payload": fields})
-        return current, confirmation(lang, action, fields), None, None
+        return current, summary(action, fields), None, None
 
     def question(key: str, fields: dict, flow_name: str) -> Reply:
         current.update(flow=flow_name, draft=fields, wanted=key)
@@ -294,9 +300,11 @@ def turn(
         else:
             answer = say(lang, "tracking")
         if proposal:
-            answer += " " + confirmation(lang, proposal["action"], proposal["payload"])
+            answer += " " + summary(proposal["action"], proposal["payload"])
         return {**state, **current}, answer, None, None
 
+    if state.get("available_from"):
+        current["available_from"] = state["available_from"]
     if contact := contact_intent(raw):
         return finish(contact)
     if sensitive(raw):
@@ -368,7 +376,24 @@ def turn(
         and re.search(slots.token(slots.DAY), clauses[1])
     ):
         timing = clauses[1]
+    timing, declined_day = slots.availability(timing)
+    if declined_day is not None:
+        day = slots.parse(declined_day, now)
+        if day.get("date") and slots.available(day, now):
+            return question("other_slot", day, "reattempt")
+        return question("day", {}, "reattempt")
+    if slots.UNAVAILABLE.search(timing) and (
+        re.search(slots.token(slots.DAY), timing) or slots.CLOCK.search(timing)
+    ):
+        return question("day", {}, "reattempt")
+    earliest = slots.home_from(timing)
+    if earliest:
+        timing = re.sub(r"\bonly\b", " ", timing)
     schedule = slots.parse(timing, now, draft.get("date") if not explicit_address else None)
+    if schedule.get("slot"):
+        current.pop("available_from", None)
+        if earliest:
+            current["available_from"] = earliest
     if retracted and not schedule:
         return current, say(lang, "edit"), None, None
     if schedule and (re.search(HOLD, timing) or re.search(PAST_ABSENCE, timing)):
@@ -380,6 +405,8 @@ def turn(
         return information("amount")
     # A negative time like “காலை வேண்டாம்” concerns a slot, not a return.
     intent_text = slots.remove_rejected(positive) if schedule else positive
+    if intent_text is None:
+        return question("day", {}, "reattempt")
     refusal = re.search(RETURN, plain(intent_text))
     prepaid = re.search(PREPAID, plain(intent_text))
     # The transport has no atomic multi-action endpoint. Ask the customer
@@ -414,7 +441,12 @@ def turn(
         return question("day", {}, "reattempt")
     if not schedule and (re.search(HOLD, norm) or re.search(PAST_ABSENCE, norm)):
         return current, say(lang, "edit"), None, None
-    if assist and not retracted and (not scheduling or partial):
+    if (
+        assist
+        and not retracted
+        and state.get("wanted") != "other_slot"
+        and (not scheduling or partial)
+    ):
         hint = assist(raw)
         if hint and hint.intent != "unclear":
             if not re.search("[\u0900-\u097f\u0b80-\u0bff]", raw):
