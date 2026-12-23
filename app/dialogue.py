@@ -32,11 +32,17 @@ NO = r"no|nope|no thanks|not now|wait|nahi|nhi|nahi ji|नहीं|नही|�
 CHANNEL = r"\b(?:msgs?|messages?|messaging|texts?|sms|calls?|whatsapp|notifications?|pings?)\b|संदेश|मैसेज|मेसेज|संपर्क|कॉल|செய்தி|மெசேஜ்|தொடர்பு"
 # An ambiguous objection must not reach parcel-refusal rules or model inference.
 UNCLEAR_CONTACT = (
+    r"\b(?:don'?t|do not|never) (?:remove|take) (?:me|my number)\b|"
     r"\b(?:don'?t|do not|never) (?:stop|unsubscribe|opt out)\b|"
     r"(?:messages?|msgs?|calls?) (?:band|stop) (?:mat|nahi)\b|"
     r"(?:संदेश|मैसेज).{0,12}बंद (?:न|मत)|செய்தி.{0,20}நிறுத்த வேண்டாம்"
 )
 STOP = (
+    r"\b(?:take|remove|drop) (?:me|my (?:phone )?number) (?:off|from) "
+    r"(?:(?:the|all|your|this|any|whatsapp|mailing|contact|sms|call|broadcast) ){0,5}lists?\b|"
+    r"\b(?:msg|message|whatsapp|sms|call)s? (?:mt|mat) (?:kr\w*|kar\w*|bhej\w*)\b|"
+    r"(?:தகவல|அறிவிப்ப).{0,23}(?:அனுப்ப வேண்டாம்|அனுப்பாத|நிறுத்த)|அழைக்காதீ|"
+    r"\b(?:stop|don'?t|do not) (?:sending |send )?(?:me )?(?:delivery |order |these )?alerts?\b|"
     r"\b(?:don'?t want|do not want|no longer want|don'?t need|do not need|no more|stop sending|don'?t send|do not send)"
     r" (?:(?:me|any|more|these|your|further|delivery|such|of|the) ){0,6}(?:" + CHANNEL + r")|"
     r"(?:" + CHANNEL + r") (?:ab |aur |bilkul |dono |bhejna |karna |anymore )*"
@@ -65,19 +71,22 @@ ABUSE = (
 )
 ESCALATE = (
     r"\b(?:wrong (?:phone )?number|galat number|wrong recipient)\b|गलत नंबर|தவறான எண்|"
-    r"\b(?:leave|hand|give|drop|deliver)\b.{0,45}\b(?:guard|neighbou?r|reception|security|watchman|doorstep|outside|gate|front desk|wife|husband|parents?|brother|sister|friend|colleague)\b|"
+    r"\b(?:leave|hand|give|drop|deliver|put|pass)\b.{0,45}\b(?:doorman|caretaker|concierge|guard|neighbou?r|reception|security|watchman|doorstep|outside|gate|front desk|wife|husband|parents?|brother|sister|friend|colleague)\b|"
     r"\b(?:different|another|other|new) city\b|\b(?:guard|watchman|security|neighbou?r|padosi) ko\b|"
-    r"(?:पड़ोसी|पडोसी|गार्ड|चौकीदार) को|(?:காவலரிடம்|அண்டை வீட்டில்|செக்யூரிட்டியிடம்)|"
+    r"(?:पड़ोसन|पडोसन|पड़ोसी|पडोसी|गार्ड|चौकीदार) को|(?:காவலரிடம்|அண்டை வீட்டில்|செக்யூரிட்டியிடம்)|"
     r"\b(?:agent|manager|representative|supervisor|customer (?:care|support)|"
-    r"real person|human|call me|talk to someone|support team|insaan|kisi se baat)\b|"
-    r"एजेंट|इंसान|किसी से बात|कॉल करो|முகவரிடம்|மனித|அழைக்கவும்"
+    r"(?:support|team) (?:wala|se baat)|real person|human|(?:ring|phone|call) me|talk to someone|support team|insaan|kisi se baat)\b|"
+    r"एजेंट|इंसान|किसी से बात|कॉल करो|முகவரிடம்|மனித|நபரிடம் பேச|அழைக்கவும்"
 )
-PAYMENT_DISPUTE = (
+REQUIRES_REVIEW = (
+    r"\b(?:(?:already |double )?charged (?:to|on|my|twice)|(?:card|wallet) (?:was |already )?charged|"
+    r"(?:paise|paisa|amount|account|payment).{0,25}(?:kat|cut|debit) (?:gaye|gaya|gya|gye|hua))\b|"
+    r"\b(?:marked|reported|says?|claimed|listed|flagged)\b.{0,45}\b(?:refused|not ordered|rejected|cancelled)\b|"
     r"\b(?:(?:already |i |i have |i've )paid|paid (?:already|twice|by|via|using)|"
     r"(?:money|cash|amount|account|payment) (?:has been |was |is )?(?:debited|deducted|taken|charged)|"
     r"charged twice|(?:pay|payment|bhugtan) kar (?:diya|chuka|chuki))\b|"
     r"(?:भुगतान|पेमेंट|पैसे).{0,24}(?:चुका|चुकी|दिया|कट गए)|"
-    r"(?:ஏற்கனவே.{0,32}(?:செலுத்த|கட்டி)|பணம் செலுத்திவிட்டேன்)"
+    r"(?:ஏற்கெ?னவே.{0,32}(?:செலுத்த|கட்டி)|பணம் செலுத்திவிட்டேன்)"
 )
 CONCESSION = (
     r"refund|discount|cash\s?back|compensat|coupon|free (?:delivery|shipping|gift)|waive|"
@@ -98,7 +107,7 @@ RETURN = (
 PREPAID = (
     r"\b(?:upi|gpay|paytm|phonepe|pre[\s-]?paid|pay(?:ment)? (?:by |with |via )?(?:online|link|card|gpay)|"
     r"online (?:pay\w*|kar\w*|bhej\w*)|send (?:me )?(?:the |a )?link|pay now|"
-    r"pay digitally|payment lnk|cash nhi|link bhej\w*|"
+    r"(?:pay|settle) (?:digitally|electronically)|(?:use|pay (?:by|via|with)) (?:a |my )?(?:digital |mobile )?wallet|payment lnk|cash nhi|link bhej\w*|"
     r"no cash|cash nahi|don'?t have cash)\b|ऑनलाइन|यूपीआई|प्रीपेड|भुगतान|नकद नहीं|"
     r"ஆன்லை|இணைப்பு|யுபிஐ|பணம் இல்லை"
 )
@@ -112,7 +121,15 @@ SCHEDULE = (
     r"फिर से|दोबारा|चाहिए|மீண்டும்|வேண்டும்"
 )
 
+TRACKING = (
+    r"\b(?:where(?:'s| is| has)? (?:is |has )?(?:my |this |the )?(?:parcel|package|order|shipment|delivery)|"
+    r"track (?:my|the|this) (?:order|parcel|package|shipment)|(?:parcel|order|shipment|package) (?:abhi )?kaha+n?)\b|"
+    r"(?:सामान|ऑर्डर|आर्डर|पार्सल|पैकेज).{0,16}कहा[ँं]|(?:பார்சல்|ஆர்டர்|பொருள்).{0,18}எங்கே"
+)
 AMOUNT = (
+    r"\b(?:what (?:total|sum|amount) (?:do|should|is|will|am)|"
+    r"(?:cash|cod|amount|paise|total) (?:ka |ke |hai )?kitn[aei]|kitn[aei] (?:total|amount|cod))\b|"
+    r"எவ்வளவு (?:தர|கொடுக்க|செலுத்த)|"
     r"\b(?:how much (?:do i owe|cash|money|is (?:the |my )?(?:cod|amount|order)|to pay)|"
     r"(?:cod|order|total) amount|kitn[aei] (?:paise|paisa|cash|dena|dene))\b|"
     r"कितन[ेाी] (?:पैसे|रुपये|राशि|देना)|எவ்வளவு (?:தொகை|பணம்)"
@@ -120,6 +137,11 @@ AMOUNT = (
 # Reject the object of a negation, not the shipment. A new, explicit
 # delivery time in the same message can still start a fresh proposal.
 RETRACT = (
+    r"\b(?:(?:won'?t|don'?t|can'?t|cannot) (?:let|allow) (?:me |us )?(?:to )?(?:take|accept|use) |"
+    r"(?:refuse|decline) to )(?:pay|prepaid|upi|online)\b|"
+    r"\b(?:cancel|wapas|vaapas|return|upi|prepaid|online) (?:bilkul |please |pls )+(?:mat|mt|nahi|nhi)\b|"
+    r"(?:वापस|रद्द|कैंसिल|भुगतान) (?:बिल्कुल |बिलकुल |तो )*(?:मत|नहीं)|"
+    r"(?:திருப்பி அனுப்ப|ஆன்லைன் கட்டணம்) வேண்டாம்|"
     r"\b(?:(?:no|no more|not a|not the) (?:returns?|cancellation|online|payment link|upi|prepaid)|"
     r"no need to (?:cancel|return|send (?:a |the )?link)|"
     r"(?:hold|pause|undo|stop) (?:the |my )?(?:return|cancellation|booking|payment)|"
@@ -127,7 +149,7 @@ RETRACT = (
     r"cancel (?:my |the |this )?(?:delivery (?:time|slot)|prepaid|last (?:message|request)))\b|"
     r"\b(?:(?:don'?t|do not|never|not|won'?t|cannot|can'?t) "
     r"(?:(?:want|ask|agree|intend) to |you dare |please |send (?:me )?(?:a |the )?|want (?:a |the )?)?"
-    r"(?:cancel|return|send (?:it )?back|pay|upi|(?:payment )?link|prepay|prepaid|online payment)|"
+    r"(?:cancel|return|send (?:(?:it|this|my|the) )?(?:(?:order|parcel|package) )?back|pay|upi|(?:payment )?link|prepay|prepaid|online payment)|"
     r"(?:cancel|wapas|return|upi|link|online|prepaid|payment) (?:mat|nahi|nhi|vendam|venam)\b(?: chahi\w*)?|"
     r"(?:mat|nahi|nhi) (?:cancel|wapas|return|upi)|"
     r"cancel (?:my |the |this )?(?:reschedule|reattempt|re-?delivery|booking|slot|payment|link|return))\b|"
@@ -142,7 +164,7 @@ UNDECIDED = (
     r"will decide|i'll decide|agar|shayad|soch ke)\b|शायद|अगर|सोच कर|ஒருவேளை|முடிவு செய்து"
 )
 PAST_ABSENCE = (
-    r"\b(?:was|were) (?:out|away|unavailable|at work|not (?:at )?home)\b|"
+    r"\b(?:was|were) (?:out|away|unavailable|busy|travell?ing|at work|not (?:at )?home)\b|"
     r"\b(?:wasn|weren)'?t (?:at )?home\b|\b(?:nahi|nhi) (?:tha|thi|the)\b|"
     r"नहीं (?:था|थी|थे)|இன்று வீட்டில் இல்லை"
 )
@@ -325,11 +347,15 @@ def turn(
     for pattern, action in (
         (ABUSE, "close_politely"),
         (ESCALATE, "handoff"),
-        (PAYMENT_DISPUTE, "handoff"),
+        (REQUIRES_REVIEW, "handoff"),
         (CONCESSION, "no_promise"),
     ):
         if re.search(pattern, norm):
             return finish(action)
+    if re.search(
+        r"\b(?:penalty|charges?|fee|cost) (?:for|of|if) (?:i )?(?:return|reject|refus|cancel)", norm
+    ):
+        return finish("handoff")
     if re.search(OFFTOPIC, norm):
         return clarify()
     if re.search(
@@ -414,8 +440,11 @@ def turn(
     if schedule.get("error"):
         current.update(flow="reattempt", draft={})
         return current, say(lang, schedule["error"]) + " " + say(lang, "day"), None, None
-    if re.search(AMOUNT, norm) and not schedule and not re.search(RETURN, norm):
-        return information("amount")
+    if not schedule and not re.search(RETURN, norm):
+        if re.search(AMOUNT, norm):
+            return information("amount")
+        if re.search(TRACKING, norm) and not explicit_address and not re.search(PREPAID, norm):
+            return information("tracking")
     # A negative time like “காலை வேண்டாம்” concerns a slot, not a return.
     intent_text = slots.remove_rejected(positive) if schedule else positive
     if intent_text is None:

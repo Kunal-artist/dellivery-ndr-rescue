@@ -48,9 +48,17 @@ NUMBER = r"[a-z]?\d[\w/-]*"
 UNIT_LABEL = rf"{UNIT}(?: (?:number|no\.?|num|नंबर|எண்))?"
 EXISTING = re.compile(rf"^(?:{UNIT_LABEL}[ :#-]+)?(?P<number>{NUMBER})(?=,|\s|$)", re.I)
 CHANGE = re.compile(
-    rf"(?:(?:actually|oops|sorry|please|pls|wrong|the|my|correct|update|change|use|new|is|it'?s|to|instead|number|should|be|{UNIT_LABEL})[,: ]+){{0,14}}"
+    rf"(?:(?:actually|oops|sorry|please|pls|wrong|the|my|only|from|correct|update|change|use|new|is|it'?s|to|instead|number|should|be|{UNIT_LABEL})[,: ]+){{0,14}}"
     rf"(?:(?P<old>{NUMBER}) (?:to|should be|is wrong[,]? use) (?:{UNIT_LABEL} )?)?"
-    rf"(?P<new>{NUMBER})(?: instead| please| hai| है)?",
+    rf"(?P<new>{NUMBER})(?: instead of (?:{UNIT_LABEL} )?(?P<previous>{NUMBER})| instead| please| hai| है|"
+    r"(?: now)?[,]? same (?:street|road|address)(?: as before)?)?",
+    re.I,
+)
+
+STREET_CHANGE = re.compile(
+    rf"(?:please )?(?:change|correct|update) (?:only )?(?:the |my )?(?:street|road)(?: name)? to "
+    rf"(?P<street>[^\d,;]{{1,68}} (?:road|street|lane|avenue|marg|rd|st|blvd|drive))[,;]?\s+"
+    rf"keep (?:the |my )?{UNIT_LABEL} (?P<number>{NUMBER})",
     re.I,
 )
 
@@ -112,20 +120,39 @@ def extract(text: str, fields: dict, wanted: str | None, serviceable) -> tuple[d
     # Merge unit-only edits after isolating PIN and landmark. A conflicting
     # previous number or an unparseable instruction cannot replace a street.
     if fields.get("line1") and body:
+        street = STREET_CHANGE.fullmatch(body)
+        existing = EXISTING.match(fields["line1"])
         change = CHANGE.fullmatch(body)
         labelled = re.search(rf"(?<!\w){UNIT_LABEL}(?!\w)", body, re.I)
-        if change and (labelled or change["old"]):
-            existing = EXISTING.match(fields["line1"])
-            if not existing or (
-                change["old"] and existing["number"].lower() != change["old"].lower()
+        if street:
+            # Replace just one street component. Keep the unit and any
+            # following locality, and require the repeated number to agree.
+            parts = fields["line1"].split(",")
+            if (
+                not existing
+                or len(parts) < 2
+                or parts[0] != existing[0]
+                or street["number"].lower() != existing["number"].lower()
+                or not re.search(
+                    r"\b(?:road|street|lane|avenue|marg|rd|st|blvd|drive)$", parts[1], re.I
+                )
             ):
+                return {}, "review"
+            parts[1] = " " + street["street"].strip()
+            out["line1"] = ",".join(parts)
+            body = ""
+        elif change and (labelled or change["old"] or change["previous"]):
+            references = [n for n in (change["old"], change["previous"]) if n]
+            if not existing or any(n.lower() != existing["number"].lower() for n in references):
                 return {}, "review"
             start, end = existing.span("number")
             out["line1"] = fields["line1"][:start] + change["new"] + fields["line1"][end:]
             body = ""
         elif re.search(r"\d", body) and (
             re.match(
-                r"^(?:actually|sorry|please|wrong|use|change|update|correct|oops)\b", body, re.I
+                r"^(?:actually|sorry|please|wrong|use|change|update|correct|oops|it'?s|from|keep|replace|don'?t|do not)\b",
+                body,
+                re.I,
             )
             or (wanted != "landmark" and re.fullmatch(NUMBER, body, re.I))
         ):

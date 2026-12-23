@@ -13,11 +13,12 @@ DAYS = (
     r"sun(?:day)?|ravivar|रविवार|ஞாயிறு",
 )
 SLOTS = {
-    "morning": r"morning|mornin|mrng|mrnng|moring|subah|subha|subh|savera|सुबह|सवेरे|காலை|kaalai|before lunch",
+    "morning": r"morning|mornin|mrng|mrnng|moring|mornng|morng|subah|subha|subh|savera|सुबह|सवेरे|காலை(?:யில்|க்கு)?|kaalai|before lunch",
     "afternoon": r"afternoon|aftrnoon|aftnoon|aftrnun|aftrnon|noon|dopahar|dopehar|dupehar|dophar|dopher|दोपहर|மதியம்|மதியத்தில்",
     "evening": (
         r"evening|evning|evenin|evng|eve|sha+m|शाम|सायं|மாலை(?:யில்|க்கு)?|சாயங்காலம்|சாயந்திரம்|saayankalam|saayanga+lam|after (?:work|office)|"
-        r"(?:office|kaam) ke baad|काम के बाद|வேலை முடிந்(?:து பிறகு|ததும்)"
+        r"(?:office|kaam|work)(?: se (?:lautne|aane))? ke baad|(?:काम|दफ्तर|ऑफिस)(?: से (?:लौटने|आने))? के बाद|"
+        r"வேலை முடிந்(?:து பிறகு|த பிறகு|ததும்)|(?:once|when) (?:my |the )?(?:work )?shift is over"
     ),
 }
 TOMORROW = r"tom{1,2}or{1,2}ow?|tom{1,2}or{1,2}w|tmr+w?|tmw|tmro|tomrw|2moro"
@@ -54,6 +55,11 @@ OFFSET = re.compile(r"\b(?:in|after) (\d{1,3}|one|two|three) days?\b")
 
 
 UNAVAILABLE = re.compile(
+    r"\b(?:busy|travell?ing|away all day|nobody|no ?one(?:'s)? (?:will|is|going|can|at|home|there|around)|"
+    r"(?:slot |time )?is out|out of (?:station|the city)|ghar (?:kha+li|band)|"
+    r"(?:shehe?r|shahar|city|ghar) se baahar|(?:shehe?r|shahar|city|ghar) se bahar|"
+    r"koi (?:bhi )?(?:lene wala |ghar (?:pe |par )?)?(?:nahi|nhi))\b|"
+    r"घर खाली|शहर से बाहर|कोई.{0,24}नहीं (?:मिल|हो|रहे)|யாரும்.{0,25}(?:இல்லை|மாட்ட)|"
     r"\b(?:not (?:going to )?(?:be |at )?(?:there|home|available|around|in|free|possible|good|feasible|suitable|convenient|okay|ok|working|at home)|"
     r"unavailable|won'?t|can'?t|cannot|don'?t come|doesn'?t work|does not work|is bad|"
     r"(?:be|am|at|in) (?:the )?(?:office|work|out|away)|out of town|"
@@ -72,6 +78,14 @@ def availability(text: str) -> tuple[str, str | None]:
     an entire day cannot imply permission for another time on that day.
     """
     accepted, rejected, days = [], set(), []
+    # An explicit replacement discards just the superseded period. A day
+    # written before it still qualifies the replacement in the same clause.
+    text = re.sub(rf"{token(PERIOD)}\s+(?:ki jagah|की जगह|பதிலாக)\s+(?={token(PERIOD)})", " ", text)
+    text = re.sub(
+        rf"({token(PERIOD)})\s+(?:rather than|instead of)\s+(?:{token(DAY)}\s+)?{token(PERIOD)}",
+        r"\1",
+        text,
+    )
     # A negative particle can separate two periods without punctuation.
     text = re.sub(rf"(வேண்டாம்|vendam|venam)\s+(?={token(PERIOD)})", r"\1, ", text)
     for clause in CLAUSE.split(text):
@@ -118,7 +132,7 @@ def parse(text: str, now: datetime, draft_date: str | None = None) -> dict:
     text = remove_rejected(text)
     if text is None:
         return {"error": "choose"}
-    if re.search(r"\bnext " + token("|".join(DAYS)), text):
+    if re.search(r"\bnext " + token("|".join((*DAYS, "month", "year", "weekend"))), text):
         return {"error": "invalid"}
     for pattern, fmt in [(r"\d{4}-\d\d?-\d\d?", "%Y-%m-%d"), (r"\d\d?/\d\d?/\d{4}", "%d/%m/%Y")]:
         for part in re.findall(token(pattern), text):
@@ -141,6 +155,12 @@ def parse(text: str, now: datetime, draft_date: str | None = None) -> dict:
 
     # The TMS accepts periods only. Never fall back to a prior slot when the
     # customer supplies a range, an ambiguous hour or an exact-time constraint.
+    if re.search(
+        r"\b(?:half past|quarter (?:past|to)|midnight|(?:exactly |before |after |by |until |at )noon|noon sharp|"
+        r"(?:between|from|at|by|before|after|until) (?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve))\b",
+        text,
+    ):
+        return {"error": "choose"}
     requested = list(CLOCK.finditer(text))
     if requested and re.search(
         rf"(?:\b(?:not|except|avoid|no) (?:at )?{CLOCK.pattern}|"
