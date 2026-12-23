@@ -4,6 +4,7 @@ No API calls by default. Optional injection of previously observed structured
 model hints lets CI reproduce the same model decisions without credentials.
 """
 
+import argparse
 import json
 from contextlib import closing
 from datetime import datetime
@@ -12,6 +13,7 @@ from tempfile import TemporaryDirectory
 
 from cryptography.fernet import Fernet
 
+from app.gemini import Hint
 from app.language import say
 from app.simulator import Simulator
 from app.store import Store
@@ -126,8 +128,37 @@ def run(rows, assistant=None):
     return results
 
 
+def replay_recorded():
+    """Offer the original hint only when the same probe still needs the model."""
+    records = {item["id"]: item for item in load("december_probes")}
+    rows = [row for row in load() if row["id"] in records]
+    if len(rows) != len(records) or len(rows) != 20:
+        raise ValueError("Inconsistent synthetic request IDs")
+    used = set()
+
+    class Recorded:
+        def __init__(self, key):
+            self.key = key
+
+        def interpret(self, ndr, state, text):
+            used.add(self.key)
+            record = records[self.key]
+            hint = record["hint"]
+            return Hint.model_validate(hint) if hint else None, record["status"]
+
+    return run(rows, Recorded), used
+
+
 if __name__ == "__main__":
-    scores = run(load() + load("december_followup"))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--recorded", action="store_true", help="Run only the 20 provider probes with offline hints"
+    )
+    if parser.parse_args().recorded:
+        scores, used = replay_recorded()
+        print("Model lookups", len(used))
+    else:
+        scores = run(load() + load("december_followup"))
     print("Matches", sum(not i for i in scores.values()), "/", len(scores))
     for case, issues in scores.items():
         if issues:
