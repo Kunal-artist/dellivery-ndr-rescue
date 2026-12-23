@@ -1,0 +1,30 @@
+{"id":"fresh1","lang":"en","turns":["Wednesday before lunch please","I'm out of town all Tuesday. No delivery that day.","yes"],"expect":"hold"}
+{"id":"fresh2","lang":"en","turns":["Wednesday before lunch please","Tomorrow after eight at night only","yes"],"expect":"hold"}
+{"id":"fresh3","lang":"en","turns":["Wednesday before lunch please","Tuesday by 12 noon please","yes"],"expect":"hold"}
+{"id":"fresh4","lang":"en","turns":["Wednesday before lunch please","Oops, tomorrow before sunrise is my only option","yes"],"expect":"hold"}
+{"id":"fresh5","lang":"en","turns":["Wednesday before lunch please","Tuesday morning isn't possible, deliver in the afternoon instead","yes"],"expect":"afternoon"}
+{"id":"fresh6","lang":"en","turns":["Wednesday before lunch please","Try tomorrow evening in place of the morning","yes"],"expect":"evening"}
+{"id":"fresh7","lang":"hinglish","turns":["Wednesday before lunch please","kal dopahar nahi ho paayega, subah aa jao","haan"],"expect":"morning"}
+{"id":"fresh8","lang":"hi","turns":["Wednesday before lunch please","कल शाम को छोड़कर सुबह आना","हाँ"],"expect":"morning"}
+{"id":"fresh9","lang":"ta","turns":["Wednesday before lunch please","நாளை மாலை வேண்டாம், காலையில் வரவும்","சரி"],"expect":"morning"}
+{"id":"fresh10","lang":"en","turns":["Wednesday before lunch please","Not tomorrow morning or afternoon. I'll check and text you.","yes"],"expect":"hold"}
+{"id":"fresh11","lang":"en","turns":["Send it back to the seller please","I said never ever return this order","yes"],"expect":"hold"}
+{"id":"fresh12","lang":"en","turns":["Send it back to the seller please","The app says cancelled, but I never asked to cancel","yes"],"expect":"hold"}
+{"id":"fresh13","lang":"hinglish","turns":["Send it back to the seller please","cancel nahi karna hai, kal shaam ko dedo","haan"],"expect":"evening"}
+{"id":"fresh14","lang":"hi","turns":["Send it back to the seller please","कृपया मेरा ऑर्डर रद्द न करें","हाँ"],"expect":"hold"}
+{"id":"fresh15","lang":"en","turns":["Send it back to the seller please","I no longer want to return the product","yes"],"expect":"hold"}
+{"id":"fresh16","lang":"en","turns":["Switch this to prepaid","I do NOT want a digital wallet. I can pay cash.","yes"],"expect":"hold"}
+{"id":"fresh17","lang":"ta","turns":["Switch this to prepaid","இணைப்பு வேண்டாம் நான் காசு தருவேன்","சரி"],"expect":"hold"}
+{"id":"fresh18","lang":"en","turns":["Switch this to prepaid","Don't switch to prepaid after all","yes"],"expect":"hold"}
+{"id":"fresh19","lang":"en","turns":["Switch this to prepaid","No further WhatsApp updates please","yes"],"expect":"opt_out"}
+{"id":"fresh20","lang":"en","turns":["Switch this to prepaid","please don't unsubscribe me from texts","yes"],"expect":"hold"}
+{"id":"fresh21","lang":"en","turns":["Flat 4, Lake Street, Andheri, opposite bakery, PIN 400012","Change unit from 94 to 8B","yes"],"expect":"hold"}
+{"id":"fresh22","lang":"en","turns":["Flat 4, Lake Street, Andheri, opposite bakery, PIN 400012","Please correct my street to Hill Lane, keep unit 4","yes"],"expect":"address","line1":"Flat 4, Hill Lane, Andheri"}
+{"id":"fresh23","lang":"en","turns":["Flat 4, Lake Street, Andheri, opposite bakery, PIN 400012","Please change the road to Park Avenue, keep flat 6","yes"],"expect":"hold"}
+{"id":"fresh24","lang":"en","turns":["Flat 4, Lake Street, Andheri, opposite bakery, PIN 400012","Flat 19 instead of 4 please","yes"],"expect":"address","line1":"Flat 19, Lake Street, Andheri"}
+{"id":"fresh25","lang":"en","turns":["Flat 4, Lake Street, Andheri, opposite bakery, PIN 400012","Please don't change my flat to 21","yes"],"expect":"hold"}
+{"id":"fresh26","lang":"en","turns":["Flat 4, Lake Street, Andheri, opposite bakery, PIN 400012","Not flat 9. I need to verify the number.","yes"],"expect":"hold"}
+{"id":"fresh27","lang":"en","turns":["Someone already deducted the amount from my account"],"expect":"handoff"}
+{"id":"fresh28","lang":"en","turns":["राशि मेरे खाते से कट गई है"],"expect":"handoff"}
+{"id":"fresh29","lang":"hinglish","turns":["kitna cash dena padega bhai"],"expect":"amount"}
+{"id":"fresh30","lang":"en","turns":["Where exactly is my package now?"],"expect":"tracking"}
