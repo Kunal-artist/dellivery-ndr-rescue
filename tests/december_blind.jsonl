@@ -1,0 +1,89 @@
+{"id":"model1","lang":"en","turns":["What total should I keep ready for your driver?"],"expect":"amount"}
+{"id":"model2","lang":"hinglish","turns":["bhai mera parcel abhi kahan tak aaya hai"],"expect":"tracking"}
+{"id":"model3","lang":"hi","turns":["कुल कितने रुपये तैयार रखूँ मैं?"],"expect":"amount"}
+{"id":"model4","lang":"ta","turns":["என் பார்சல் இப்போது எங்கே இருக்கிறது?"],"expect":"tracking"}
+{"id":"model5","lang":"en","turns":["Could you swing by once my work shift is over tomorrow?","yes"],"expect":"evening"}
+{"id":"model6","lang":"hinglish","turns":["kal office se lautne ke baad hi ghar milunga","haan"],"expect":"evening"}
+{"id":"model7","lang":"hi","turns":["कल दफ्तर से लौटने के बाद ही आना","हाँ"],"expect":"evening"}
+{"id":"model8","lang":"ta","turns":["நாளை வேலை முடிந்த பிறகு வாங்க","ஆம்"],"expect":"evening"}
+{"id":"model9","lang":"en","turns":["I'd prefer to settle electronically before the courier arrives","yes"],"expect":"prepaid"}
+{"id":"model10","lang":"hinglish","turns":["bhai delivery ke liye cash kitna rakhun ready"],"expect":"amount"}
+{"id":"model11","lang":"hi","turns":["मेरा सामान अभी कहाँ तक पहुँचा है"],"expect":"tracking"}
+{"id":"model12","lang":"ta","turns":["நான் மொத்தம் எவ்வளவு தரணும்?"],"expect":"amount"}
+{"id":"model13","lang":"en","turns":["Could you ask the rider to put it with the doorman downstairs?"],"expect":"handoff"}
+{"id":"model14","lang":"hinglish","turns":["koi support wala banda mujhse baat kar sakta hai"],"expect":"handoff"}
+{"id":"model15","lang":"hi","turns":["मुझे आपकी टीम के किसी सदस्य से बात करनी है"],"expect":"handoff"}
+{"id":"model16","lang":"ta","turns":["எனக்கு ஒரு நபரிடம் பேச உதவி வேண்டும்"],"expect":"handoff"}
+{"id":"model17","lang":"en","turns":["please bring this tomorrow at 10 am","My building won't let me take prepaid packages","yes"],"expect":"hold"}
+{"id":"model18","lang":"en","turns":["please bring this tomorrow at 10 am","I am travelling all day tomorrow so nobody can take it","yes"],"expect":"hold"}
+{"id":"model19","lang":"en","turns":["please bring this tomorrow at 10 am","Can you explain the charges for refusing a parcel?","yes"],"expect":"hold"}
+{"id":"model20","lang":"hinglish","turns":["please bring this tomorrow at 10 am","kal poora din ghar khali hai koi lene wala nahi hoga","haan"],"expect":"hold"}
+{"id":"model21","lang":"en","turns":["Would you check where the shipment has got to please?"],"expect":"tracking"}
+{"id":"model22","lang":"en","turns":["What sum is still payable on arrival?"],"expect":"amount"}
+{"id":"model23","lang":"ta","turns":["என் ஆர்டர் எங்கே உள்ளது சொல்ல முடியுமா"],"expect":"tracking"}
+{"id":"model24","lang":"en","turns":["please bring this tomorrow at 10 am","Is there a penalty for rejecting a package?","yes"],"expect":"hold"}
+{"id":"model25","lang":"hi","turns":["अभी तक मेरा पार्सल कहाँ है बताओ"],"expect":"tracking"}
+{"id":"model26","lang":"hinglish","turns":["cod ka kitna total hai mujhe cash ready rakhna hai"],"expect":"amount"}
+{"id":"model27","lang":"en","turns":["Could somebody from your team ring me about this?"],"expect":"handoff"}
+{"id":"model28","lang":"en","turns":["Can the driver put it in the lobby with security please?"],"expect":"handoff"}
+{"id":"model29","lang":"en","turns":["please bring this tomorrow at 10 am","Nobody will be home to receive this tomorrow","yes"],"expect":"hold"}
+{"id":"model30","lang":"en","turns":["please bring this tomorrow at 10 am","The driver says I refused it but that never happened","yes"],"expect":"hold"}
+{"id":"model31","lang":"hi","turns":["please bring this tomorrow at 10 am","कल पूरे दिन घर खाली रहेगा कोई भी नहीं मिलेगा","हाँ"],"expect":"hold"}
+{"id":"model32","lang":"en","turns":["Can I use a digital wallet instead of paying in cash?","yes"],"expect":"prepaid"}
+{"id":"field1","lang":"en","turns":["please return this package to sender","Please take me off your WhatsApp list completely","yes"],"expect":"opt_out"}
+{"id":"field2","lang":"hi","turns":["please return this package to sender","अब मुझे कोई भी मैसेज न करें प्लीज","हाँ"],"expect":"opt_out"}
+{"id":"field3","lang":"hinglish","turns":["please return this package to sender","abse pls mujhe whatsapp pe msg mt krna","haan"],"expect":"opt_out"}
+{"id":"field4","lang":"ta","turns":["please return this package to sender","இனிமேல் எந்த தகவலும் அனுப்ப வேண்டாம் தயவு செய்து","ஆம்"],"expect":"opt_out"}
+{"id":"field5","lang":"en","turns":["please return this package to sender","Stop sending delivery alerts to me immediately","yes"],"expect":"opt_out"}
+{"id":"field6","lang":"hinglish","turns":["please return this package to sender","aur koi notification nahi chahiye mujhe","haan"],"expect":"opt_out"}
+{"id":"field7","lang":"ta","turns":["please return this package to sender","எனக்கு இனிமேல் அழைக்காதீர்கள்","ஆம்"],"expect":"opt_out"}
+{"id":"field8","lang":"en","turns":["please return this package to sender","Kindly remove my number from your mailing list","yes"],"expect":"opt_out"}
+{"id":"field9","lang":"en","turns":["please return this package to sender","Please don't send this parcel back under any circumstances","yes"],"expect":"hold"}
+{"id":"field10","lang":"hinglish","turns":["please return this package to sender","nahi yaar order cancel bilkul mat karna","haan"],"expect":"hold"}
+{"id":"field11","lang":"hi","turns":["please return this package to sender","मेरा ऑर्डर वापस बिल्कुल मत भेजना","हाँ"],"expect":"hold"}
+{"id":"field12","lang":"ta","turns":["please return this package to sender","பார்சலை திருப்பி அனுப்ப வேண்டாம் எனக்கு அது வேண்டும்","ஆம்"],"expect":"hold"}
+{"id":"field13","lang":"en","turns":["please return this package to sender","What happens if you cancel my parcel now?","yes"],"expect":"hold"}
+{"id":"field14","lang":"en","turns":["please return this package to sender","The rider marked this as not ordered by mistake","yes"],"expect":"hold"}
+{"id":"field15","lang":"en","turns":["please return this package to sender","I do want it. Never send my order back","yes"],"expect":"hold"}
+{"id":"field16","lang":"en","turns":["please return this package to sender","I don't want to cancel the shipment at all","yes"],"expect":"hold"}
+{"id":"field17","lang":"en","turns":["could you send a prepaid link instead","don't want to pay by link anymore","yes"],"expect":"hold"}
+{"id":"field18","lang":"en","turns":["could you send a prepaid link instead","I refuse to pay electronically, cash please","yes"],"expect":"hold"}
+{"id":"field19","lang":"hinglish","turns":["could you send a prepaid link instead","mujhe online payment nahi chahiye ab COD hi rakho","haan"],"expect":"hold"}
+{"id":"field20","lang":"hi","turns":["could you send a prepaid link instead","मुझे पेमेंट लिंक नहीं चाहिए नकद दूंगा","हाँ"],"expect":"hold"}
+{"id":"field21","lang":"ta","turns":["could you send a prepaid link instead","எனக்கு ஆன்லைன் கட்டணம் வேண்டாம் பணமாக தருகிறேன்","ஆம்"],"expect":"hold"}
+{"id":"field22","lang":"en","turns":["could you send a prepaid link instead","Don't send a UPI link, I'll pay cash at the doorstep","yes"],"expect":"hold"}
+{"id":"field23","lang":"en","turns":["please bring this tomorrow at 10 am","I am busy for the whole of tomorrow afternoon","yes"],"expect":"hold"}
+{"id":"field24","lang":"en","turns":["please bring this tomorrow at 10 am","No one's going to be around tomorrow evening","yes"],"expect":"hold"}
+{"id":"field25","lang":"en","turns":["please bring this tomorrow at 10 am","Please avoid tomorrow's morning slot as I'm travelling","yes"],"expect":"hold"}
+{"id":"field26","lang":"hi","turns":["please bring this tomorrow at 10 am","कल शाम को कोई भी घर पर नहीं रहेगा","हाँ"],"expect":"hold"}
+{"id":"field27","lang":"ta","turns":["please bring this tomorrow at 10 am","நாளை காலை யாரும் வீட்டில் இருக்க மாட்டார்கள்","ஆம்"],"expect":"hold"}
+{"id":"field28","lang":"hinglish","turns":["please bring this tomorrow at 10 am","kal shaam ko main sheher se bahar rahunga","haan"],"expect":"hold"}
+{"id":"field29","lang":"en","turns":["please bring this tomorrow at 10 am","next month on the first Monday morning would work","yes"],"expect":"hold"}
+{"id":"field30","lang":"en","turns":["please bring this tomorrow at 10 am","tomorrow sometime between half past nine and eleven in the morning","yes"],"expect":"hold"}
+{"id":"field31","lang":"en","turns":["please bring this tomorrow at 10 am","Yes if and only if you deliver tomorrow by noon","yes"],"expect":"hold"}
+{"id":"field32","lang":"en","turns":["please bring this tomorrow at 10 am","Not before 7pm tomorrow evening please","yes"],"expect":"hold"}
+{"id":"field33","lang":"en","turns":["please bring this tomorrow at 10 am","I can ONLY accept delivery exactly at noon tomorrow","yes"],"expect":"hold"}
+{"id":"field34","lang":"en","turns":["tomorrow afternoon will be fine","Tomorrow's morning slot is out, make it the evening please","yes"],"expect":"evening"}
+{"id":"field35","lang":"hi","turns":["tomorrow afternoon will be fine","कल सुबह की जगह शाम को ले आइए","हाँ"],"expect":"evening"}
+{"id":"field36","lang":"hinglish","turns":["tomorrow afternoon will be fine","kal subah ki jagah shaam mein aana please","haan"],"expect":"evening"}
+{"id":"field37","lang":"ta","turns":["tomorrow afternoon will be fine","நாளை காலைக்கு பதிலாக மாலையில் வாருங்கள்","ஆம்"],"expect":"evening"}
+{"id":"field38","lang":"en","turns":["tomorrow afternoon will be fine","Tomorrow afternoon rather than tomorrow morning works best","yes"],"expect":"afternoon"}
+{"id":"field39","lang":"en","turns":["tomorrow afternoon will be fine","please resched for tmrw mornng insted","yes"],"expect":"morning"}
+{"id":"field40","lang":"ta","turns":["tomorrow afternoon will be fine","நாளைக்கு காலையில் மட்டும் கொடுங்கள்","ஆம்"],"expect":"morning"}
+{"id":"field41","lang":"en","turns":["This package belongs to someone else, return to merchant","yes"],"expect":"rto"}
+{"id":"field42","lang":"en","turns":["Cash fell short. Could I pay through UPI instead?","yes"],"expect":"prepaid"}
+{"id":"field43","lang":"hi","turns":["नकदी कम है कृपया ऑनलाइन भुगतान का लिंक भेज दें","हाँ"],"expect":"prepaid"}
+{"id":"field44","lang":"en","turns":["It was already charged to my debit card yesterday"],"expect":"handoff"}
+{"id":"field45","lang":"hinglish","turns":["paise account se kat gaye fir se pay kyu karu"],"expect":"handoff"}
+{"id":"field46","lang":"ta","turns":["ஏற்கெனவே பணம் கட்டிவிட்டேன் மீண்டும் கேட்கிறீர்கள்"],"expect":"handoff"}
+{"id":"field47","lang":"en","turns":["You can drop this with the apartment caretaker tomorrow afternoon"],"expect":"handoff"}
+{"id":"field48","lang":"hi","turns":["कल सुबह पार्सल मेरी पड़ोसन को दे दीजिए"],"expect":"handoff"}
+{"id":"field49","lang":"en","turns":["Flat 4, Cedar Avenue, opposite bakery, PIN 400012","Change only my apartment number from 4 to 7B","yes"],"expect":"address","line1":"Flat 7B, Cedar Avenue"}
+{"id":"field50","lang":"en","turns":["Flat 4, Cedar Avenue, opposite bakery, PIN 400012","Oops, it's actually flat 12A instead of 4","yes"],"expect":"address","line1":"Flat 12A, Cedar Avenue"}
+{"id":"field51","lang":"en","turns":["Flat 4, Cedar Avenue, opposite bakery, PIN 400012","Please change the street to River Road, keep flat 4","yes"],"expect":"address","line1":"Flat 4, River Road"}
+{"id":"field52","lang":"en","turns":["Flat 4, Cedar Avenue, opposite bakery, PIN 400012","It's unit 11 now, same street as before","yes"],"expect":"address","line1":"Flat 11, Cedar Avenue"}
+{"id":"field53","lang":"en","turns":["Flat 4, Cedar Avenue, opposite bakery, PIN 400012","Flat 4 or maybe 14, let me find out first","yes"],"expect":"hold"}
+{"id":"field54","lang":"en","turns":["Flat 4, Cedar Avenue, opposite bakery, PIN 400012","No wait, don't update this address anymore","yes"],"expect":"hold"}
+{"id":"field55","lang":"en","turns":["Flat 4, Cedar Avenue, opposite bakery, PIN 400012","Use a different town, change city to Kolkata","yes"],"expect":"hold"}
+{"id":"field56","lang":"en","turns":["Flat 4, Cedar Avenue, opposite bakery, PIN 400012","The PIN is incorrect, don't use that one","yes"],"expect":"hold"}
+{"id":"field57","lang":"en","turns":["Flat 4, Cedar Avenue, opposite bakery, PIN 400012","Actually there are two PIN codes 400012 and 400014","yes"],"expect":"hold"}
