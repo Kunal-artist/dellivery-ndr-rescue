@@ -17,6 +17,22 @@ The [sandbox contract](tms-contract.md) has been exercised from the local servic
 - Delivery dates use Asia/Kolkata. The provisional morning, afternoon and evening cutoffs are 12:00, 17:00 and 21:00 IST. The desk uses +30 minutes for a single reminder and +90 minutes for handoff, allowing at least 60 minutes after a delayed reminder. A customer reply or operator claim cancels the silence timer. The [optional voice flow](bonus.md) rings once at +60 minutes after uninterrupted silence. Voice defaults off on live tenants.
 - The simulator keeps TMS effects in memory. SQLite persists the application's encrypted case journal across restarts. Use the lost-response and crash tests for deterministic recovery demonstrations.
 
+## Brand settings
+
+Leave `BRAND_POLICIES` unset for the standard greeting, four languages and all supported actions. To restrict a brand, add JSON in the server environment and restart. For example, this configuration gives Demo a formal introduction and routes prepaid requests to the desk.
+
+```dotenv
+BRAND_POLICIES='{"Demo":{"tone":"formal","languages":["en","hi"],"actions":["reattempt","address_update","rto"]}}'
+```
+
+The server matches trimmed brand names without regard to case. Tone selects reviewed opening copy (`standard` or `formal`). Languages can include `en`, `hinglish`, `hi` and `ta`. The first language is the fallback when the shipment has no preference. A known unsupported preference goes to an operator. The action list can also include `prepaid`. The policy gates automation when drafting and before dispatch. Previously authorized operations retain their original retry identity. STOP always applies. Unsupported options and malformed configurations block startup.
+
+## Address and time checks
+
+The TMS confirms serviceability. It does not grant permission to change cities. The [pilot zones](../app/address.py) use ten city and three-digit prefix pairs observed across the 2,000 supplied events. They are a conservative pilot rule, with limited alias recognition and no national geocoder. A mismatch, unsupported shipment city or ambiguous unit edit goes to **Needs ops**. Check the street, house number, landmark, city and PIN with dispatch before proceeding. Expand coverage only with courier-approved mappings.
+
+If a customer rules out a time, the agent clears the old proposal and asks for an alternative or repeats a clear replacement for confirmation. For a statement such as “only home from 7pm”, the agent discloses that only the whole evening can be booked. If that window is unsuitable, request a different slot or a human. Previously committed TMS instructions still require the recovery process below.
+
 ## Gemini
 
 Set `GEMINI_API_KEY` in the server secret manager. Leave it blank for local-only interpretation. Restart after changes. The same client serves the desk and evaluator. Use synthetic data for the competition. Review [Google's data-use terms](https://ai.google.dev/gemini-api/terms) before any customer rollout.

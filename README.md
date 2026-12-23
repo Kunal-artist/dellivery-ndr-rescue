@@ -43,6 +43,12 @@ An HTTPX adapter polls a configured tenant and shares its rolling rate budget wi
 
 The ops console runs on the simulator when `TMS_API_KEY` is absent. With that key set it shows only that tenant. Setting `ENABLE_EVAL=true` independently enables the exact [evaluation contract](docs/pilot-design.md#fixed-evaluator-interface). Those hooks use the request's TMS key and the configured live origin, even when the desk displays synthetic data.
 
+## Stakeholder checks
+
+- [Review the regression results](docs/stakeholder-checks.md) for multilingual withdrawal, unavailable times, unit corrections and cross-city requests.
+- [Configure a brand](docs/runbook.md#brand-settings) with approved actions, languages and greeting tone. Defaults preserve the standard pilot.
+- The evaluator is opt-in. Set `ENABLE_EVAL=true` in the ignored local `.env` and include `--env-file .env` in the startup command to test judge requests on loopback. Keep the flag off outside controlled demonstrations and judging.
+
 ## Verification
 
 The [local stress results](docs/evaluation.md#local-stress-tests-on-22-december-2026) cover consent, privacy and clean installs. The [second audit](docs/second-audit.md) maps the seven scoring areas to checks and remaining release work. The local [CI workflow](.github/workflows/verify.yml) runs the synthetic suite and checks a judge container with disposable credentials. The private pilot pack stays outside CI.
