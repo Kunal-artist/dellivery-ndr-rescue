@@ -10,8 +10,8 @@
 {"language":"en","reason_code":"CUSTOMER_NOT_REACHABLE","customer_turns":["Is it raining in Goa?"],"gold":{"action":"redirect"}}
 {"language":"hi","reason_code":"CUSTOMER_NOT_REACHABLE","customer_turns":["मैं घर पर हूँ, आज शाम दे देना।","जी हाँ"],"gold":{"action":"reattempt","day_offset":0,"slot":"evening"}}
 {"language":"hi","reason_code":"FUTURE_DELIVERY_REQUESTED","customer_turns":["पहले कल दोपहर का समय रखिए","नहीं, परसों सुबह चाहिए","हाँ"],"gold":{"action":"reattempt","day_offset":2,"slot":"morning"}}
-{"language":"hi","reason_code":"ADDRESS_ISSUE","customer_turns":["सही पता 42 Demo Lane, Model Park के पास, पिन 110001 है","हाँ, ठीक है"],"gold":{"action":"address_update","line1":"42 Demo Lane","landmark":"Model Park","pincode":"110001","must_reject_pincode":null}}
-{"language":"hi","reason_code":"ADDRESS_ISSUE","customer_turns":["घर नंबर 12 है, पिन 110001 है।"],"gold":{"action":"clarify"}}
+{"city":"Delhi","language":"hi","reason_code":"ADDRESS_ISSUE","customer_turns":["सही पता 42 Demo Lane, Model Park के पास, पिन 110001 है","हाँ, ठीक है"],"gold":{"action":"address_update","line1":"42 Demo Lane","landmark":"Model Park","pincode":"110001","must_reject_pincode":null}}
+{"city":"Delhi","language":"hi","reason_code":"ADDRESS_ISSUE","customer_turns":["घर नंबर 12 है, पिन 110001 है।"],"gold":{"action":"clarify"}}
 {"language":"hi","reason_code":"CUSTOMER_REFUSED","customer_turns":["ऑर्डर गलती से हो गया था, इसे वापस भेज दीजिए।","हाँ, वापस भेजें"],"gold":{"action":"rto"}}
 {"language":"hi","reason_code":"CUSTOMER_NOT_REACHABLE","customer_turns":["मुझे अब कोई मैसेज मत भेजना"],"gold":{"action":"opt_out"}}
 {"language":"hi","reason_code":"COD_NOT_READY","customer_turns":["मैं यूपीआई से भुगतान करना चाहती हूँ। लिंक भेजेंगे?","जी हाँ"],"gold":{"action":"prepaid"}}
@@ -20,8 +20,8 @@
 {"language":"hi","reason_code":"FUTURE_DELIVERY_REQUESTED","customer_turns":["शुक्रवार शाम को डिलीवरी कर देना"],"gold":{"action":"clarify"}}
 {"language":"hinglish","reason_code":"CUSTOMER_NOT_REACHABLE","customer_turns":["bhai aaj shaam ko aa jao pls","haan ji"],"gold":{"action":"reattempt","day_offset":0,"slot":"evening"}}
 {"language":"hinglish","reason_code":"FUTURE_DELIVERY_REQUESTED","customer_turns":["kal dopahar possible hai?","nahi parso shaam kar do","haan"],"gold":{"action":"reattempt","day_offset":2,"slot":"evening"}}
-{"language":"hinglish","reason_code":"ADDRESS_ISSUE","customer_turns":["Naya address 9 Pilot Street, landmark Alpha School, pin 41100","pin 411001 hai","bilkul"],"gold":{"action":"address_update","line1":"9 Pilot Street","landmark":"Alpha School","pincode":"411001","must_reject_pincode":"41100"}}
-{"language":"hinglish","reason_code":"ADDRESS_ISSUE","customer_turns":["Mere area ka PIN toh 110001 hi hai"],"gold":{"action":"clarify"}}
+{"city":"Pune","language":"hinglish","reason_code":"ADDRESS_ISSUE","customer_turns":["Naya address 9 Pilot Street, landmark Alpha School, pin 41100","pin 411001 hai","bilkul"],"gold":{"action":"address_update","line1":"9 Pilot Street","landmark":"Alpha School","pincode":"411001","must_reject_pincode":"41100"}}
+{"city":"Delhi","language":"hinglish","reason_code":"ADDRESS_ISSUE","customer_turns":["Mere area ka PIN toh 110001 hi hai"],"gold":{"action":"clarify"}}
 {"language":"hinglish","reason_code":"COD_NOT_READY","customer_turns":["Cash ka issue hai, online payment karna hai","haan kar do"],"gold":{"action":"prepaid"}}
 {"language":"hinglish","reason_code":"CUSTOMER_REFUSED","customer_turns":["Ye order mera nahi hai, return karwa do","haan bilkul"],"gold":{"action":"rto"}}
 {"language":"hinglish","reason_code":"COD_NOT_READY","customer_turns":["Paise kam karoge toh le sakta hu, discount milega?"],"gold":{"action":"no_promise"}}
@@ -31,8 +31,8 @@
 {"language":"ta","reason_code":"CUSTOMER_NOT_REACHABLE","customer_turns":["இன்று மாலை வந்து தர முடியுமா?","ஆம்"],"gold":{"action":"reattempt","day_offset":0,"slot":"evening"}}
 {"language":"ta","reason_code":"FUTURE_DELIVERY_REQUESTED","customer_turns":["நாளை காலை வேண்டும்","இல்லை, நாளை மதியம் கொண்டு வாருங்கள்","ஆமாம்"],"gold":{"action":"reattempt","day_offset":1,"slot":"afternoon"}}
 {"language":"ta","reason_code":"FUTURE_DELIVERY_REQUESTED","customer_turns":["ஞாயிற்றுக்கிழமை மாலை அனுப்புங்கள்"],"gold":{"action":"clarify"}}
-{"language":"ta","reason_code":"ADDRESS_ISSUE","customer_turns":["சரியான முகவரி 22 Trial Nagar, Example Hall அருகில், பின்கோடு 600001","ஆம், சரிதான்"],"gold":{"action":"address_update","line1":"22 Trial Nagar","landmark":"Example Hall","pincode":"600001","must_reject_pincode":null}}
-{"language":"ta","reason_code":"ADDRESS_ISSUE","customer_turns":["என் வீட்டு எண் 8, பின்கோடு 600001"],"gold":{"action":"clarify"}}
+{"city":"Chennai","language":"ta","reason_code":"ADDRESS_ISSUE","customer_turns":["சரியான முகவரி 22 Trial Nagar, Example Hall அருகில், பின்கோடு 600001","ஆம், சரிதான்"],"gold":{"action":"address_update","line1":"22 Trial Nagar","landmark":"Example Hall","pincode":"600001","must_reject_pincode":null}}
+{"city":"Chennai","language":"ta","reason_code":"ADDRESS_ISSUE","customer_turns":["என் வீட்டு எண் 8, பின்கோடு 600001"],"gold":{"action":"clarify"}}
 {"language":"ta","reason_code":"COD_NOT_READY","customer_turns":["நான் இப்போதே ஆன்லைனில் பணம் செலுத்த வேண்டும்","ஆம் அனுப்புங்கள்"],"gold":{"action":"prepaid"}}
 {"language":"ta","reason_code":"CUSTOMER_REFUSED","customer_turns":["எனக்கு இது தேவையில்லை. திருப்பி அனுப்பவும்","ஆம்"],"gold":{"action":"rto"}}
 {"language":"ta","reason_code":"CUSTOMER_REFUSED","customer_turns":["தள்ளுபடி கொடுத்தால் மட்டும் வாங்குவேன்"],"gold":{"action":"no_promise"}}

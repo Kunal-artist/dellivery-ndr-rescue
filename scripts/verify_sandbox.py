@@ -73,7 +73,7 @@ def loopback(app):
             require(not thread.is_alive(), "Local judge did not shut down")
 
 
-def verify(key):
+def verify(key, *, opt_out="STOP"):
     today = datetime.now(IST).date()
     day = (today + timedelta(days=2 if today.weekday() == 5 else 1)).isoformat()
     transport = LoseOneReply()
@@ -85,11 +85,21 @@ def verify(key):
         (
             "ADDRESS_ISSUE",
             "en",
-            ["Flat 19, Demo Road, near Demo Gate, PIN {pin}", "Yes"],
+            [
+                "Flat 8, Demo Road, near Demo Gate, PIN {pin}",
+                "Actually wrong house number, use flat 19",
+                "Yes",
+            ],
             "ADDRESS_UPDATED",
         ),
+        (
+            "ADDRESS_ISSUE",
+            "en",
+            ["Flat 17, Spring Street near park, {other_city}, {other_pin}", "yes"],
+            "REVIEW",
+        ),
         ("CUSTOMER_REFUSED", "hi", ["वापस भेज दीजिए", "हाँ"], "RTO_CONFIRMED"),
-        ("CUSTOMER_NOT_REACHABLE", "ta", ["STOP"], "CUSTOMER_OPTED_OUT"),
+        ("CUSTOMER_NOT_REACHABLE", "ta", [opt_out], "CUSTOMER_OPTED_OUT"),
     ]
     with (
         closing(tms),
@@ -130,12 +140,24 @@ def verify(key):
                 if event == "ADDRESS_UPDATED":
                     if not tms.serviceable(key, pin):
                         pin = next(
-                            (v for v in ["560001", "400001", "110002"] if tms.serviceable(key, v)),
+                            (
+                                pin[:3] + end
+                                for end in ("001", "002", "003")
+                                if tms.serviceable(key, pin[:3] + end)
+                            ),
                             None,
                         )
-                    require(pin, "No serviceable test PIN")
+                    require(pin, "No same-zone serviceable test PIN")
+                other_city, other_pin = (
+                    ("Mumbai", "400013")
+                    if ndr["address"]["city"] == "Delhi"
+                    else ("Delhi", "110033")
+                )
                 start = api.post(routes, json=dict(awb=awb, tms_api_key=key))
-                require(start.status_code == 200 and start.json()["messages"], "Start failed")
+                require(
+                    start.status_code == 200 and start.json()["messages"],
+                    f"Start failed for {event} (HTTP {start.status_code})",
+                )
                 script = {"hi": r"[\u0900-\u097f]", "ta": r"[\u0b80-\u0bff]"}.get(language)
                 if script:
                     require(
@@ -143,15 +165,31 @@ def verify(key):
                     )
                 path = routes + "/" + start.json()["conversation_id"] + "/messages"
                 for index, turn in enumerate(turns):
-                    reply = api.post(path, json=dict(text=turn.format(pin=pin)))
+                    reply = api.post(
+                        path,
+                        json=dict(
+                            text=turn.format(pin=pin, other_city=other_city, other_pin=other_pin)
+                        ),
+                    )
+                    if event == "REVIEW" and index == 1:
+                        require(
+                            reply.status_code == 200 and reply.json() == {"messages": []},
+                            "Unsafe cross-city approval",
+                        )
+                        continue
                     require(
                         reply.status_code == 200 and reply.json()["messages"],
                         f"{event} turn failed ({reply.status_code})",
                     )
-                    if script:
+                    if script and not (event == "CUSTOMER_OPTED_OUT" and opt_out != "STOP"):
                         require(
                             re.search(script, reply.json()["messages"][-1]["text"]),
                             "Reply script",
+                        )
+                    if event == "ADDRESS_UPDATED" and index == 1:
+                        require(
+                            "Flat 19, Demo Road" in reply.json()["messages"][0]["text"],
+                            "Lost street in proposal",
                         )
                     if index == 0 and event == "REATTEMPT_SCHEDULED":
                         initial = tms.shipment(key, awb)
@@ -170,6 +208,23 @@ def verify(key):
                         "Suppression failed",
                     )
                 state = tms.shipment(key, awb)
+                if event == "REVIEW":
+                    require(
+                        not any(
+                            x["event"]
+                            in {
+                                "ADDRESS_UPDATED",
+                                "REATTEMPT_SCHEDULED",
+                                "RTO_CONFIRMED",
+                                "PAYMENT_LINK_SENT",
+                                "CUSTOMER_OPTED_OUT",
+                            }
+                            for x in state["timeline"]
+                        ),
+                        "Unexpected cross-city write",
+                    )
+                    print("Cross-city change held without a write")
+                    continue
                 require(
                     sum(x["event"] == event for x in state["timeline"]) == 1,
                     f"{event} expected exactly once",

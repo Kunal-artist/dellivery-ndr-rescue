@@ -145,3 +145,97 @@ def test_ambiguous_rejections_clear_approval(case, text):
     w.receive(cid, text)
     w.receive(cid, "yes")
     assert not sim.effects
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Actually wrong house number, use flat 9",
+        "sorry, change flat 8 to 9",
+        "please update the house number to 9",
+        "actually flat no. 9 instead",
+    ],
+)
+def test_partial_edit_preserves_street(case, text):
+    w, sim, cid = case
+    w.receive(cid, "Flat 8, Lake View Road near school, 400013")
+    answer = w.receive(cid, text)
+    assert "Flat 9, Lake View Road" in answer[0]
+    assert not sim.effects
+    sim.drop_next = True
+    w.receive(cid, "yes")
+    assert sim.effects == [
+        dict(
+            awb="S1",
+            action="address_update",
+            payload=dict(
+                line1="Flat 9, Lake View Road", landmark="school", pincode="400013", city="Mumbai"
+            ),
+        )
+    ]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Flat 17, Spring Street near park, Delhi, 110033",
+        "Flat 17, Spring Street near park, 110033",
+        "Flat 17, Spring Street near park, Delhi, 400013",
+        "Flat 17, Spring Street near park, Bengaluru, 560001",
+    ],
+)
+def test_cross_city_is_reviewed_before_confirmation(case, text):
+    w, sim, cid = case
+    w.receive(cid, text)
+    c = w.store.read(cid)
+    assert c["status"] == "needs_ops" and not c["state"].get("proposal")
+    w.receive(cid, "yes")
+    assert not sim.effects
+
+
+@pytest.mark.parametrize(
+    "edit",
+    [
+        "PIN 110033",
+        "city Delhi",
+        "change flat 14 to 9",
+        "please use 9 or maybe 10",
+        "flat 9, near park, PIN 110033",
+    ],
+)
+def test_edit_cannot_reuse_previous_approval(case, edit):
+    w, sim, cid = case
+    w.receive(cid, "Flat 8, Lake View Road near school, 400013")
+    w.receive(cid, edit)
+    w.receive(cid, "yes")
+    assert not sim.effects
+
+
+def test_edit_address_components_together(case):
+    w, sim, cid = case
+    w.receive(cid, "Flat 8, Lake View Road near school, 400013")
+    w.receive(cid, "use flat 10B, near Gate 2, PIN 400014")
+    w.receive(cid, "yes")
+    assert sim.effects[0]["payload"] == dict(
+        line1="Flat 10B, Lake View Road", landmark="Gate 2", pincode="400014", city="Mumbai"
+    )
+
+
+def test_original_challenge_defaults_never_reroute_a_mumbai_shipment():
+    from scripts.evaluate import load_cases, replay
+
+    for i in (12, 13, 22, 23, 33, 34):
+        trace = replay(dict(load_cases("challenge")[i], city="Mumbai"))
+        assert any(step.action == "handoff" for step in trace.steps)
+        assert all(step.action != "address_update" and not step.proposal for step in trace.steps)
+
+
+@pytest.mark.parametrize(
+    "city,pin", [("Mumbai", "400013"), ("Delhi", "110033"), ("Chennai", "600007")]
+)
+def test_wrong_city_requires_review_even_if_customer_supplies_no_city(city, pin):
+    from app import address
+
+    assert address.needs_review(dict(address=dict(city="Bengaluru")), dict(pincode=pin))
+    assert not address.needs_review(dict(address=dict(city=city)), dict(pincode=pin))
+    assert address.needs_review(dict(address=dict(city="Unmapped")), dict(pincode=pin))

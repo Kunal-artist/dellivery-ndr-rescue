@@ -288,7 +288,7 @@ class Workflow:
 
             try:
                 state, reply, action, payload = dialogue.turn(
-                    c["ndr"],
+                    {"address": {}, **c["ndr"]},
                     c["state"],
                     text,
                     datetime.fromtimestamp(now, IST),
@@ -331,7 +331,11 @@ class Workflow:
             elif action == "handoff":
                 c["status"] = "needs_ops"
                 event(
-                    c, now, "Review contact consent" if contact_request else "Handed to operations"
+                    c,
+                    now,
+                    "Review contact consent"
+                    if contact_request
+                    else state.get("review", "Handed to operations"),
                 )
             elif state.get("proposal"):
                 event(c, now, "Confirmation requested", state["proposal"]["action"])

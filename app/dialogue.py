@@ -307,6 +307,14 @@ def turn(
         current["available_from"] = state["available_from"]
     if contact := contact_intent(raw):
         return finish(contact)
+    if (
+        proposal
+        and proposal["action"] == "address_update"
+        and "address" in ndr
+        and address.needs_review(ndr, proposal["payload"])
+    ):
+        current["review"] = "Address and city need verification"
+        return finish("handoff")
     if sensitive(raw):
         return finish("handoff")
     for pattern, action in (
@@ -426,6 +434,9 @@ def turn(
         fields, wanted = address.extract(
             raw, draft if flow == "address_update" else {}, state.get("wanted"), serviceable
         )
+        if wanted == "review" or ("address" in ndr and address.needs_review(ndr, fields, raw)):
+            current["review"] = "Address and city need verification"
+            return finish("handoff")
         if wanted:
             return question(wanted, fields, "address_update")
         if fields == draft and not re.search(r"\d", raw):
