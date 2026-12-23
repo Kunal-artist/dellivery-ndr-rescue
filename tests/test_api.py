@@ -180,3 +180,11 @@ def test_repeat_start_after_resolution_does_not_send_greeting(api):
     for text in ["pay online", "yes"]:
         assert client.post(f"{route}/{cid}/messages", json={"text": text}).json()["messages"]
     assert client.post(route, json=data).json() == {"conversation_id": cid, "messages": []}
+
+
+def test_new_simulated_failure_has_measurable_contact_time(api):
+    client, _ = api
+    auth = {"Authorization": "Bearer operator-only"}
+    cid = client.post("/api/ops", json={"reason": "ADDRESS_ISSUE"}, headers=auth).json()["id"]
+    item = client.get("/api/ops/" + cid, headers=auth).json()
+    assert item["contact_delay"] is not None and item["contact_delay"] >= 0

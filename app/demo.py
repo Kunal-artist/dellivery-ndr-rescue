@@ -39,6 +39,7 @@ def shipment(index=None, reason=None, lang="en"):
     return dict(
         awb="DL" + ref,
         ndr_id="NDR-" + ref,
+        attempted_at=datetime.now(IST).isoformat(),
         customer=dict(name=NAMES[n % len(NAMES)], preferred_language=lang),
         brand=BRANDS[n % 5],
         address={"city": "Bengaluru"},
