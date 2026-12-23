@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 
 from . import dialogue
 from .language import detect, say
+from .policy import DEFAULT
 from .store import Store
 from .timers import due
 from .tms import Tms, TmsError
@@ -127,13 +128,18 @@ class Workflow:
         gemini=None,
         voice_key=None,
         trial_phone=None,
+        policies=None,
     ):
+        self.policies = policies or {}
         self.trial_phone = trial_phone
         self.gemini = gemini
         self.starts = threading.Lock()
         self.store, self.tms, self.clock = store, tms, clock
         self.voice_tenant = self.tenant(voice_key) if voice_key else None
         self.locks = [threading.RLock() for _ in range(257)]
+
+    def policy(self, ndr):
+        return self.policies.get((ndr.get("brand") or "").strip().casefold(), DEFAULT)
 
     def _lock(self, contact):
         return self.locks[int(contact[:8], 16) % len(self.locks)]
@@ -156,7 +162,9 @@ class Workflow:
                         retire([case], self.clock(), "stopped", "Contact suppressed")
                     self.store.save(case, suppress=True, retire=others)
                 return case
-            lang = dialogue.normalize_lang(customer.get("preferred_language"))
+            policy = self.policy(ndr)
+            preferred = customer.get("preferred_language")
+            lang = dialogue.normalize_lang(preferred) if preferred else policy.languages[0]
             now = self.clock()
             c = dict(
                 id=secrets.token_urlsafe(24),
@@ -203,8 +211,12 @@ class Workflow:
                 c["status"] = "needs_ops"
                 c["dispatch_review"] = True
                 event(c, now, "Prior TMS write needs verification")
+            elif lang not in policy.languages:
+                c["status"] = "needs_ops"
+                c["state"]["lang"] = policy.languages[0]
+                event(c, now, "Brand language needs review")
             else:
-                message(c, now, "agent", dialogue.opening(ndr, lang))
+                message(c, now, "agent", dialogue.opening(ndr, lang, policy))
                 c["timeline"][-1]["label"] = "Conversation started"
             self.store.save(c, suppress=opted_out, retire=retiring.values())
             return c
@@ -286,6 +298,7 @@ class Workflow:
                     event(c, self.clock(), "Gemini interpretation", hint.intent if hint else status)
                 return hint
 
+            policy = self.policy(c["ndr"])
             try:
                 state, reply, action, payload = dialogue.turn(
                     {"address": {}, **c["ndr"]},
@@ -294,12 +307,23 @@ class Workflow:
                     datetime.fromtimestamp(now, IST),
                     check,
                     assist=assist if self.gemini else None,
+                    policy=policy,
                 )
             except TmsError:
                 state, action, payload = c["state"], "handoff", None
                 reply = dialogue.handoff(state["lang"])
                 event(c, self.clock(), "PIN check unavailable")
             now = self.clock()
+            # Check both the draft and the authorized operation. A restart can
+            # change policy while a customer is considering a proposal.
+            requested = (state.get("proposal") or {}).get("action") or state.get("flow") or action
+            if not stop and (
+                state["lang"] not in policy.languages
+                or (requested in WRITES and requested not in policy.actions)
+            ):
+                lang = state["lang"] if state["lang"] in policy.languages else policy.languages[0]
+                state = dict(lang=lang, review="Brand policy needs review")
+                action, payload, reply = "handoff", None, dialogue.handoff(lang)
             c["state"] = state
             if stop and action != "opt_out":
                 raise Blocked()
@@ -449,9 +473,11 @@ class Workflow:
             message(c, self.clock(), "ops", HUMAN[template][index], client_id)
             self.store.save(c)
 
-    def _can_call(self, c):
+    def can_call(self, c):
         return (
             c["tenant"] == self.voice_tenant
+            and "reattempt" in self.policy(c["ndr"]).actions
+            and c["state"]["lang"] in self.policy(c["ndr"]).languages
             and c["status"] == "active"
             and not c["replied"]
             and not c.get("cancel_silence")
@@ -494,7 +520,7 @@ class Workflow:
         # Simulator-only shortcut. The API never routes this to a phone provider.
         with self._lock(self.store.read(cid)["contact"]):
             c = self.store.read(cid)
-            if not self._can_call(c) or (
+            if not self.can_call(c) or (
                 expected_version is not None and expected_version != c["version"]
             ):
                 raise Blocked()
@@ -517,6 +543,16 @@ class Workflow:
                 or c["tenant"] != self.voice_tenant
             ):
                 raise Blocked()
+            policy = self.policy(c["ndr"])
+            if action not in ("end", "decline") and (
+                (language or call["lang"]) not in policy.languages
+                or "reattempt" not in policy.actions
+            ):
+                end_call(c, now)
+                c["status"] = "needs_ops"
+                event(c, now, "Brand policy needs review")
+                self.store.save(c)
+                return
             if language in ("en", "hinglish", "hi", "ta"):
                 call["lang"] = c["state"]["lang"] = language
             if call["status"] == "ringing" and action == "answer":
@@ -562,6 +598,12 @@ class Workflow:
                     or self._blocked(c)
                 ):
                     continue
+                if c["state"]["lang"] not in self.policy(c["ndr"]).languages:
+                    end_call(c, now)
+                    c["status"] = "needs_ops"
+                    event(c, now, "Brand language needs review")
+                    self.store.save(c)
+                    continue
                 call = c.get("call")
                 if call and call["status"] in ("ringing", "answered") and now >= call["expires"]:
                     end_call(c, now, "missed" if call["status"] == "ringing" else "ended")
@@ -574,7 +616,7 @@ class Workflow:
                     c["status"] = "needs_ops"
                     end_call(c, now)
                     event(c, now, "No reply · sent to desk")
-                elif c["reminded"] and 1800 <= since < 3600 and self._can_call(c):
+                elif c["reminded"] and 1800 <= since < 3600 and self.can_call(c):
                     self._outbound(c, now)
                     continue
                 else:

@@ -13,7 +13,7 @@ from fastapi.responses import JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ConfigDict
 
-from . import demo, views
+from . import demo, policy, views
 from .gemini import Gemini
 from .phone import TrialPhone
 from .simulator import Simulator
@@ -75,6 +75,7 @@ def create_app(live=None):
     enabled = os.getenv("ENABLE_EVAL", "").lower() == "true"
     if (key or os.getenv("RAILWAY_ENVIRONMENT") or os.getenv("RENDER")) and len(token) < 16:
         raise RuntimeError("Set OPS_TOKEN to a long random value for live or hosted use.")
+    policies = policy.configured()
     owns_live = live is None
     live = live or Tms(
         os.getenv("TMS_BASE_URL", BASE_URL),
@@ -86,6 +87,7 @@ def create_app(live=None):
         Store(home / "live.sqlite", secret),
         live,
         gemini=gemini,
+        policies=policies,
         voice_key=key if voice else None,
         trial_phone=TrialPhone.configured() if key and voice else None,
     )
@@ -99,6 +101,7 @@ def create_app(live=None):
             Store(home / "demo.sqlite", secret),
             Tms("https://simulator.test", simulator.transport, limit=None),
             gemini=gemini,
+            policies=policies,
             voice_key=key if voice else None,
         )
     tenant = desk.tenant(key)
@@ -242,21 +245,24 @@ def create_app(live=None):
             raise HTTPException(401, "This link has expired. Ask the desk for a new link.")
         return scoped(cid)
 
+    def chat_view(c):
+        return dict(**views.chat(c), languages=desk.policy(c["ndr"]).languages)
+
     @app.get("/api/chat")
     def customer(c=Depends(public_case)):
-        return views.chat(c)
+        return chat_view(c)
 
     @app.post("/api/chat")
     def customer_message(body: ChatText, c=Depends(public_case)):
         desk.receive(
             c["id"], body.text, client_id=body.client_id, expected_version=body.expected_version
         )
-        return views.chat(scoped(c["id"]))
+        return chat_view(scoped(c["id"]))
 
     @app.post("/api/chat/call")
     def voice_action(body: CallAction, c=Depends(public_case)):
         desk.voice_action(c["id"], body.text, body.lang)
-        return views.chat(scoped(c["id"]))
+        return chat_view(scoped(c["id"]))
 
     @app.get("/api/ops", dependencies=[Depends(authorize)])
     def inbox():
@@ -288,7 +294,9 @@ def create_app(live=None):
     def get_case(cid: str):
         c = scoped(cid)
         history = desk.store.shipment_cases(tenant, c["ndr"]["awb"])
-        return views.detail(c, desk.store.box.encrypt(cid.encode()).decode(), history)
+        detail = views.detail(c, desk.store.box.encrypt(cid.encode()).decode(), history)
+        detail["can_ring"] = bool(simulator and voice and desk.can_call(c))
+        return detail
 
     @app.post("/api/ops/{cid}/{action}", dependencies=[Depends(authorize)])
     def act(cid: str, action: str, body: ChatText):

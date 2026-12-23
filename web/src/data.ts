@@ -36,6 +36,7 @@ export type VoiceCall = {
   lang: 'en' | 'hinglish' | 'hi' | 'ta';
 };
 export type Chat = {
+  languages?: VoiceCall['lang'][];
   call?: VoiceCall | null;
   version: number;
   messages: Msg[];

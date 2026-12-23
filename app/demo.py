@@ -58,7 +58,7 @@ def seed(workflow, sim, key):
             continue
         t = now - (5 + 5 * i if i < 5 else 5 + 9 * i) * 60
         ndr["attempted_at"] = datetime.fromtimestamp(t - (4 + 7 * (i % 6)) * 60, IST).isoformat()
-        replay = Workflow(workflow.store, workflow.tms, lambda: t)
+        replay = Workflow(workflow.store, workflow.tms, lambda: t, policies=workflow.policies)
         c = replay.start(key, ndr)
         if i == 0:
             tomorrow = datetime.fromtimestamp(t, IST) + timedelta(days=1)

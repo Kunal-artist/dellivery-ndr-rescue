@@ -74,6 +74,18 @@ COPY = {
         "पिछली डिलीवरी नहीं हो पाई। दोबारा डिलीवरी चाहिए या टीम से जानकारी लेना चाहेंगे?",
         "கடைசி முயற்சியில் டெலிவரி செய்ய முடியவில்லை. மீண்டும் முயற்சிக்க வேண்டுமா அல்லது குழுவிடம் விவரம் கேட்கலாமா?",
     ),
+    "intro_formal": (
+        "Dear customer, Dellivery is contacting you regarding your {brand} order.",
+        "Namaskar, Dellivery ki taraf se aapke {brand} order ke sambandh mein sampark kar rahe hain.",
+        "प्रिय ग्राहक, डेलिवरी की ओर से आपके {brand} ऑर्डर के संबंध में संपर्क कर रहे हैं।",
+        "அன்புள்ள வாடிக்கையாளரே, உங்கள் {brand} ஆர்டர் தொடர்பாக டெல்லிவரி சார்பாகத் தொடர்பு கொள்கிறோம்.",
+    ),
+    "limited": (
+        "The last delivery attempt failed. How can we help?",
+        "Pichhli delivery nahi ho paayi. Hum kaise madad karein?",
+        "पिछली बार डिलीवरी नहीं हो पाई। हम कैसे मदद करें?",
+        "கடந்த முறை வழங்க முடியவில்லை. நாங்கள் எப்படி உதவலாம்?",
+    ),
     "intro": (
         "Hi! This is Dellivery about your {brand} order.",
         "Namaste! Dellivery se aapke {brand} order ke baare mein message hai.",

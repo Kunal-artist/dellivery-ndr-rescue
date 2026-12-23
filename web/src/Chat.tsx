@@ -136,9 +136,12 @@ export function Customer() {
                 <option value="" disabled>
                   Language
                 </option>
-                {['English', 'Hinglish', 'हिंदी', 'தமிழ்'].map((lang) => (
-                  <option key={lang}>{lang}</option>
-                ))}
+                {(chat.languages ?? (['en', 'hinglish', 'hi', 'ta'] as const)).map((code) => {
+                  const lang = { en: 'English', hinglish: 'Hinglish', hi: 'हिंदी', ta: 'தமிழ்' }[
+                    code
+                  ];
+                  return <option key={lang}>{lang}</option>;
+                })}
               </select>
             </label>
           )}
@@ -154,6 +157,7 @@ export function Customer() {
             {chat.call && ['ringing', 'answered'].includes(chat.call.status) && (
               <Voice
                 call={chat.call}
+                languages={chat.languages}
                 token={token}
                 accept={poll.accept}
                 refresh={poll.refresh}

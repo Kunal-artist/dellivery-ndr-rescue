@@ -59,12 +59,14 @@ const copy = {
 
 export function Voice({
   call,
+  languages,
   token,
   accept,
   refresh,
   stop,
 }: {
   call: VoiceCall;
+  languages?: Chat['languages'];
   token: string;
   accept: (chat: Chat) => void;
   refresh: () => void;
@@ -147,7 +149,7 @@ export function Voice({
           value={language}
           onChange={(e) => setLanguage(e.target.value as VoiceCall['lang'])}
         >
-          {Object.keys(audio).map((key) => (
+          {(languages ?? Object.keys(audio)).map((key) => (
             <option key={key} value={key}>
               {langs[key]}
             </option>

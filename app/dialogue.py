@@ -7,6 +7,7 @@ import unicodedata
 
 from . import address, intent, slots
 from .language import detect, normalize_lang, say
+from .policy import DEFAULT
 from .privacy import clean, sensitive
 
 Reply = tuple[dict, str, str | None, dict | None]
@@ -208,7 +209,7 @@ def acknowledgement(text: str, outcome: str) -> bool:
     )
 
 
-def opening(ndr: dict, lang: str) -> str:
+def opening(ndr: dict, lang: str, policy=DEFAULT) -> str:
     reason = ndr.get("reason_code", "")
     if reason not in {
         "CUSTOMER_NOT_REACHABLE",
@@ -218,11 +219,14 @@ def opening(ndr: dict, lang: str) -> str:
         "COD_NOT_READY",
     }:
         reason = "reminder"
-    result = say(lang, "intro", brand=ndr.get("brand") or "COD") + " " + say(lang, reason)
+    reason = policy.intro(reason)
+    intro = "intro_formal" if policy.tone == "formal" else "intro"
+    result = say(lang, intro, brand=ndr.get("brand") or "COD") + " " + say(lang, reason)
     if reason in ("CUSTOMER_NOT_REACHABLE", "FUTURE_DELIVERY_REQUESTED"):
         result += " " + say(lang, "slot")
     if not (ndr.get("customer") or {}).get("preferred_language"):
-        result += "\nEnglish · Hinglish · हिंदी · தமிழ்"
+        labels = {"en": "English", "hinglish": "Hinglish", "hi": "हिंदी", "ta": "தமிழ்"}
+        result += "\n" + " · ".join(labels[key] for key in policy.languages)
     return result
 
 
@@ -257,6 +261,7 @@ def turn(
     serviceable: Callable[[str], bool],
     *,
     assist=None,
+    policy=DEFAULT,
 ) -> Reply:
     raw = clean(text)
     norm = plain(raw)
@@ -340,7 +345,7 @@ def turn(
             return propose(proposal["action"], proposal["payload"])
         if state.get("wanted"):
             return question(state["wanted"], draft, flow)
-        return {**state, **current}, opening(ndr, lang), None, None
+        return {**state, **current}, opening(ndr, lang, policy), None, None
 
     # Only a complete, affirmative utterance may confirm. Corrections must
     # create a fresh proposal and invalidate the previous approval target.
@@ -359,7 +364,7 @@ def turn(
     if affirmative and state.get("wanted"):
         return question(state["wanted"], draft, flow)
     if affirmative and reason in {"COD_NOT_READY", "ADDRESS_ISSUE"}:
-        return current, say(lang, reason), None, None
+        return current, say(lang, policy.intro(reason)), None, None
     if re.fullmatch(NO, norm):
         if not proposal and reason == "CUSTOMER_REFUSED":
             return propose("rto", {})
