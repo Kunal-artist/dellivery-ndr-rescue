@@ -239,10 +239,11 @@ class Workflow:
             now = self.clock()
             if self._blocked(c) or already_received(c, client_id, "customer", text):
                 return []
-            stop = dialogue.is_stop(text)
+            contact_request = dialogue.contact_intent(text)
+            stop = contact_request == "opt_out"
             # A delayed confirmation cannot approve a newer proposal, even from another tab.
             if (
-                not stop
+                not contact_request
                 and expected_version is not None
                 and expected_version != c["version"]
                 and (c["state"].get("proposal") or dialogue.acknowledgement(text, c["outcome"]))
@@ -329,7 +330,9 @@ class Workflow:
                 event(c, now, "Chat closed")
             elif action == "handoff":
                 c["status"] = "needs_ops"
-                event(c, now, "Handed to operations")
+                event(
+                    c, now, "Review contact consent" if contact_request else "Handed to operations"
+                )
             elif state.get("proposal"):
                 event(c, now, "Confirmation requested", state["proposal"]["action"])
             message(c, self.clock(), "agent", reply)

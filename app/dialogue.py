@@ -28,7 +28,19 @@ CONFIRM_ACTION = {
     "reattempt": r"reschedule it|book (?:it|the slot)|schedule it|डिलीवरी कर दें|அனுப்புங்க(?:ள்)?",
 }
 NO = r"no|nope|no thanks|not now|wait|nahi|nhi|nahi ji|नहीं|नही|ना|இல்லை"
+CHANNEL = r"\b(?:msgs?|messages?|messaging|texts?|sms|calls?|whatsapp|notifications?|pings?)\b|संदेश|मैसेज|मेसेज|संपर्क|कॉल|செய்தி|மெசேஜ்|தொடர்பு"
+# An ambiguous objection must not reach parcel-refusal rules or model inference.
+UNCLEAR_CONTACT = (
+    r"\b(?:don'?t|do not|never) (?:stop|unsubscribe|opt out)\b|"
+    r"(?:messages?|msgs?|calls?) (?:band|stop) (?:mat|nahi)\b|"
+    r"(?:संदेश|मैसेज).{0,12}बंद (?:न|मत)|செய்தி.{0,20}நிறுத்த வேண்டாம்"
+)
 STOP = (
+    r"\b(?:don'?t want|do not want|no longer want|don'?t need|do not need|no more|stop sending|don'?t send|do not send)"
+    r" (?:(?:me|any|more|these|your|further|delivery|such|of|the) ){0,6}(?:" + CHANNEL + r")|"
+    r"(?:" + CHANNEL + r") (?:ab |aur |bilkul |dono |bhejna |karna |anymore )*"
+    r"(?:n(?:a)?hi+ (?:chahi\w*|bhej\w*|kar\w*)|na (?:bhej\w*|kar\w*)|band\b|bnd\b|ven(?:d)?am\b|anup+ath\w*)|"
+    r"(?:संदेश|मैसेज|मेसेज|एसएमएस|संपर्क|कॉल).{0,28}ना (?:भेज|कर)|"
     r"^(?:please )?s t o p$|"
     r"\b(?:don'?t|do not|never|stop) (?:send|sending) (?:me )?(?:any |any more |more |these )?(?:messages?|texts?|notifications?|sms|whatsapps?)\b|"
     r"\bstop (?:pinging|contacting|texting) me\b|"
@@ -149,13 +161,29 @@ def plain(text: str) -> str:
     return re.sub(r"[\s.,!?।:;]+", " ", text.lower()).strip()
 
 
-def is_stop(text: str) -> bool:
+def contact_intent(text: str) -> str | None:
     if re.match(r"^(?:(?:please|pls|plz|kindly)\s+)?stop\s*[.,;!?।]", clean(text), re.I):
-        return True
+        return "opt_out"
     stripped = "".join(
         " " if unicodedata.category(c)[0] in {"S", "P"} and c != "'" else c for c in clean(text)
     )
-    return bool(re.search(STOP, plain(stripped)))
+    norm = plain(stripped)
+    if re.search(UNCLEAR_CONTACT, norm):
+        return "handoff"
+    if re.search(STOP, norm):
+        return "opt_out"
+    if re.search(r"\bstop (?:these|those|this|them)\b", norm):
+        return "handoff"
+    if re.search(CHANNEL, norm) and re.search(
+        r"\b(?:stop|cancel|return|unsubscribe|band|nahi|nhi|mat|unwanted|no more|don'?t want|do not want)\b|नहीं चाहिए|வேண்டாம்",
+        norm,
+    ):
+        return "handoff"
+    return None
+
+
+def is_stop(text: str) -> bool:
+    return contact_intent(text) == "opt_out"
 
 
 def confirms(norm: str, action: str | None) -> bool:
@@ -269,8 +297,8 @@ def turn(
             answer += " " + confirmation(lang, proposal["action"], proposal["payload"])
         return {**state, **current}, answer, None, None
 
-    if is_stop(raw):
-        return finish("opt_out")
+    if contact := contact_intent(raw):
+        return finish(contact)
     if sensitive(raw):
         return finish("handoff")
     for pattern, action in (
