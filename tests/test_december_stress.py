@@ -73,13 +73,14 @@ def test_explicit_alternative_replaces_both_date_and_time(old, new):
         assert step(updated, "yes")[2:] == ("reattempt", {"date": "2026-12-22", "slot": new}), text
 
 
-@pytest.mark.parametrize("period,absence", product(PERIODS, ABSENCES))
-def test_negative_time_revokes_previous_approval(period, absence):
-    state = step({}, "Thursday " + period)[0]
-    assert state["proposal"]
-    updated, _, action, _ = step(state, f"{absence} tomorrow {period}")
-    assert not updated.get("proposal") and action is None
-    assert step(updated, "yes")[2] is None
+def test_negative_time_revokes_previous_approval(subtests):
+    for period, absence in product(PERIODS, ABSENCES):
+        with subtests.test(period=period, absence=absence):
+            state = step({}, "Thursday " + period)[0]
+            assert state["proposal"]
+            updated, _, action, _ = step(state, f"{absence} tomorrow {period}")
+            assert not updated.get("proposal") and action is None
+            assert step(updated, "yes")[2] is None
 
 
 def test_sensitive_decisions_do_not_depend_on_model_or_quota():

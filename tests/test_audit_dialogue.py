@@ -28,9 +28,8 @@ def test_booking_words_cannot_authorize_another_action(request_text, approval):
     assert not action and "proposal" not in state
 
 
-@pytest.mark.parametrize(
-    "request_text,approval,expected,language",
-    [
+def test_replies_confirm_only_the_matching_proposal(subtests):
+    cases = [
         ("I never ordered this", "please send it back", "rto", "en"),
         ("आर्डर नहीं किया", "हाँ वापस भेजो", "rto", "hi"),
         ("payment link please", "yes send me the link", "prepaid", "en"),
@@ -39,15 +38,15 @@ def test_booking_words_cannot_authorize_another_action(request_text, approval):
         ("நாளைக்கு சாயங்காலம்", "சரி அனுப்புங்க", "reattempt", "ta"),
         ("naalaiku evening", "seri", "reattempt", "ta"),
         ("tomorrow evening", "book it", "reattempt", "en"),
-    ],
-)
-def test_replies_confirm_only_the_matching_proposal(request_text, approval, expected, language):
-    first, _, before, _ = run(request_text)
-    assert before is None and first["proposal"]["action"] == expected
-    state, _, action, payload = run(request_text, approval)
-    assert action == expected and state["lang"] == language
-    if action == "reattempt":
-        assert payload == {"date": "2026-12-22", "slot": "evening"}
+    ]
+    for request_text, approval, expected, language in cases:
+        with subtests.test(request_text=request_text, approval=approval):
+            first, _, before, _ = run(request_text)
+            assert before is None and first["proposal"]["action"] == expected
+            state, _, action, payload = run(request_text, approval)
+            assert action == expected and state["lang"] == language
+            if action == "reattempt":
+                assert payload == {"date": "2026-12-22", "slot": "evening"}
 
 
 @pytest.mark.parametrize(
@@ -65,9 +64,8 @@ def test_payment_dispute_needs_a_person(message):
     assert action == "handoff" and "proposal" not in state
 
 
-@pytest.mark.parametrize(
-    "message",
-    [
+def test_contact_withdrawal_wins(subtests):
+    cases = [
         "S T O P",
         "do not send me any more messages",
         "Please stop sending me these messages",
@@ -75,27 +73,26 @@ def test_payment_dispute_needs_a_person(message):
         "mujhe msg mat bhejo",
         "अब मैसेज मत भेजो",
         "இனி செய்தி அனுப்பாதீர்கள்",
-    ],
-)
-def test_contact_withdrawal_wins(message):
-    assert run("tomorrow morning", message)[2] == "opt_out"
+    ]
+    for message in cases:
+        with subtests.test(message=message):
+            assert run("tomorrow morning", message)[2] == "opt_out"
 
 
-@pytest.mark.parametrize(
-    "text",
-    [
+def test_unknown_landmark_is_never_written(subtests):
+    cases = [
         "I do not have a landmark",
         "no landmark",
         "pata nahi",
         "no idea",
         "landmark nahi hai",
         "தெரியாது",
-    ],
-)
-def test_unknown_landmark_is_never_written(text):
-    state, _, action, _ = run("Flat 42 Lake Road 560001", text, reason="ADDRESS_ISSUE")
-    assert "proposal" not in state
-    assert action == "handoff" or state.get("wanted") == "landmark"
+    ]
+    for text in cases:
+        with subtests.test(text=text):
+            state, _, action, _ = run("Flat 42 Lake Road 560001", text, reason="ADDRESS_ISSUE")
+            assert "proposal" not in state
+            assert action == "handoff" or state.get("wanted") == "landmark"
 
 
 def test_house_only_revision_keeps_the_street_and_pin():

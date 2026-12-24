@@ -16,9 +16,8 @@ def ask(text, state=None, *, now=NOW, assist=None):
     return dialogue.turn(NDR, state or {}, text, now, lambda pin: pin == "560001", assist=assist)
 
 
-@pytest.mark.parametrize(
-    "utterance,approval,lang,days,slot",
-    [
+def test_noisy_slots(subtests):
+    cases = [
         ("plz delivr tommorw evng", "yess", "en", 1, "evening"),
         ("tmrw aftrnun pls", "ok pls", "en", 1, "afternoon"),
         ("day after tmrw mrng plz", "yup", "en", 2, "morning"),
@@ -30,21 +29,20 @@ def ask(text, state=None, *, now=NOW, assist=None):
         ("நாளை மறுநாள் காலை வாங்க", "ஆமா", "ta", 2, "morning"),
         ("naaliku saayangaalam venum", "sari", "ta", 1, "evening"),
         ("नरसों सुबह", "ठीक है", "hi", 3, "morning"),
-    ],
-)
-def test_noisy_slots(utterance, approval, lang, days, slot):
-    state, reply, action, _ = ask(utterance)
-    expected = {"date": f"2026-12-{21 + days}", "slot": slot}
-    assert action is None and expected["date"] in reply
-    assert state["lang"] == lang
-    assert state["proposal"] == dict(action="reattempt", payload=expected)
-    result, _, action, payload = ask(approval, state)
-    assert result["lang"] == lang and action == "reattempt" and payload == expected
+    ]
+    for utterance, approval, lang, days, slot in cases:
+        with subtests.test(utterance=utterance, approval=approval):
+            state, reply, action, _ = ask(utterance)
+            expected = {"date": f"2026-12-{21 + days}", "slot": slot}
+            assert action is None and expected["date"] in reply
+            assert state["lang"] == lang
+            assert state["proposal"] == dict(action="reattempt", payload=expected)
+            result, _, action, payload = ask(approval, state)
+            assert result["lang"] == lang and action == "reattempt" and payload == expected
 
 
-@pytest.mark.parametrize(
-    "update",
-    [
+def test_negative_or_conditional_change_cannot_be_approved(subtests):
+    cases = [
         "I won't be in tomorrow morning",
         "I was out this morning",
         "tomorrow morning if I'm home",
@@ -68,19 +66,18 @@ def test_noisy_slots(utterance, approval, lang, days, slot):
         "I don't want a payment link",
         "don't cancel my order",
         "can you explain what return means?",
-    ],
-)
-def test_negative_or_conditional_change_cannot_be_approved(update):
-    first = ask("tomorrow evening")[0]
-    state, reply, action, _ = ask(update, first)
-    assert reply and action not in WRITES
-    assert not state.get("proposal")
-    assert ask("yes", state)[2] not in WRITES
+    ]
+    for update in cases:
+        with subtests.test(update=update):
+            first = ask("tomorrow evening")[0]
+            state, reply, action, _ = ask(update, first)
+            assert reply and action not in WRITES
+            assert not state.get("proposal")
+            assert ask("yes", state)[2] not in WRITES
 
 
-@pytest.mark.parametrize(
-    "message",
-    [
+def test_compound_request_never_silently_drops_an_instruction(subtests):
+    cases = [
         "deliver tomorrow morning and send the UPI link",
         "send the payment link and change address to Flat 7 near Metro 560001",
         "tomorrow morning to new address Flat 7 near Metro 560001",
@@ -88,17 +85,16 @@ def test_negative_or_conditional_change_cannot_be_approved(update):
         "kal subah aur address bhi badlo",
         "कल शाम और पता भी बदलना है",
         "நாளை காலை முகவரி மாற்ற வேண்டும்",
-    ],
-)
-def test_compound_request_never_silently_drops_an_instruction(message):
-    state, _, action, _ = ask(message)
-    assert action not in WRITES and not state.get("proposal")
-    assert ask("yes", state)[2] not in WRITES
+    ]
+    for message in cases:
+        with subtests.test(message=message):
+            state, _, action, _ = ask(message)
+            assert action not in WRITES and not state.get("proposal")
+            assert ask("yes", state)[2] not in WRITES
 
 
-@pytest.mark.parametrize(
-    "message",
-    [
+def test_special_routing_is_manual(subtests):
+    cases = [
         "please hand it to my wife instead tomorrow morning",
         "kal shaam guard ko de dena",
         "कल सुबह पड़ोसी को दे देना",
@@ -106,15 +102,14 @@ def test_compound_request_never_silently_drops_an_instruction(message):
         "leave it at the front desk tomorrow morning",
         "send to another city",
         "different city please",
-    ],
-)
-def test_special_routing_is_manual(message):
-    assert ask(message)[2] == "handoff"
+    ]
+    for message in cases:
+        with subtests.test(message=message):
+            assert ask(message)[2] == "handoff"
 
 
-@pytest.mark.parametrize(
-    "phrase",
-    [
+def test_unsubscribe_wins_over_prior_instruction(subtests):
+    cases = [
         "stop messaging me now",
         "STOP 🛑 please",
         "pls opt me out",
@@ -125,11 +120,11 @@ def test_special_routing_is_manual(message):
         "என்னை தொடர்பு கொள்ள வேண்டாம்",
         "ＳＴＯＰ",
         "s\u200bt\u200bo\u200bp",
-    ],
-)
-def test_unsubscribe_wins_over_prior_instruction(phrase):
-    s = ask("please send me the link")[0]
-    assert ask(phrase, s)[2] == "opt_out"
+    ]
+    for phrase in cases:
+        with subtests.test(phrase=phrase):
+            s = ask("please send me the link")[0]
+            assert ask(phrase, s)[2] == "opt_out"
 
 
 @pytest.mark.parametrize(
@@ -146,9 +141,8 @@ def test_no_optout_on_unrelated_stop(message):
     assert ask(message)[2] != "opt_out"
 
 
-@pytest.mark.parametrize(
-    "text",
-    [
+def test_uncertain_consent(subtests):
+    cases = [
         "yes?",
         "YES!!?",
         "yes but no",
@@ -161,18 +155,18 @@ def test_no_optout_on_unrelated_stop(message):
         "no yes",
         "हाँ लेकिन रुको",
         "சரி ஆனால் வேண்டாம்",
-    ],
-)
-def test_uncertain_consent(text):
-    for proposal in [
-        "tomorrow morning",
-        "send payment link",
-        "return it",
-        "Flat 71 near Metro 560001",
-    ]:
-        state = ask(proposal)[0]
-        assert "proposal" in state
-        assert ask(text, state)[2] not in WRITES
+    ]
+    for text in cases:
+        with subtests.test(text=text):
+            for proposal in [
+                "tomorrow morning",
+                "send payment link",
+                "return it",
+                "Flat 71 near Metro 560001",
+            ]:
+                state = ask(proposal)[0]
+                assert "proposal" in state
+                assert ask(text, state)[2] not in WRITES
 
 
 def test_clock_boundaries_and_delayed_approval():

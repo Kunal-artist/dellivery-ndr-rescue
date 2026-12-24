@@ -1,6 +1,9 @@
 """Synthetic field scenarios, independent of the pilot pack. No external requests."""
 
+from contextlib import contextmanager
 from datetime import datetime
+from tempfile import TemporaryDirectory
+from pathlib import Path
 
 import pytest
 from cryptography.fernet import Fernet
@@ -19,10 +22,15 @@ REFUSED = "CUSTOMER_REFUSED"
 
 @pytest.fixture
 def start(tmp_path):
+    with new_case(tmp_path) as create:
+        yield create
+
+
+@contextmanager
+def new_case(tmp_path):
     remote = Simulator([])
     remote.drop_next = True
     tms = Tms("https://sim.test", remote.transport, limit=None, sleep=lambda _: None)
-    w = Workflow(Store(tmp_path / "field.sqlite", Fernet.generate_key()), tms, NOW.timestamp)
 
     def create(reason=UNREACHABLE):
         ndr = dict(
@@ -39,8 +47,14 @@ def start(tmp_path):
         cid = w.start("tenant", ndr)["id"]
         return w, remote, cid
 
-    yield create
-    tms.close()
+    with TemporaryDirectory(dir=tmp_path) as folder:
+        try:
+            w = Workflow(
+                Store(Path(folder) / "field.sqlite", Fernet.generate_key()), tms, NOW.timestamp
+            )
+            yield create
+        finally:
+            tms.close()
 
 
 def confirmed(start, reason, turns, ack, action, payload):
@@ -60,9 +74,8 @@ def confirmed(start, reason, turns, ack, action, payload):
     assert w.store.read(cid)["ops"][0]["attempts"] == 2
 
 
-@pytest.mark.parametrize(
-    "turns,ack,date,slot",
-    [
+def test_delivery(tmp_path, subtests):
+    cases = [
         (["pls dlvr tmrw mrng"], "yes pls", 22, "morning"),
         (["tomorow evning plz"], "yep", 22, "evening"),
         (["tommorow aftrnoon"], "yes", 22, "afternoon"),
@@ -95,15 +108,16 @@ def confirmed(start, reason, turns, ack, action, payload):
         (["நாளை காலை", "actually பரவாயில்லை tomorrow afternoon"], "yes", 22, "afternoon"),
         (["kal", "shaam", "how much cash should I keep?"], "yes", 22, "evening"),
         (["tomorrow morning"], "haan 👍", 22, "morning"),
-    ],
-)
-def test_delivery(start, turns, ack, date, slot):
-    confirmed(start, UNREACHABLE, turns, ack, "reattempt", dict(date=f"2026-12-{date}", slot=slot))
+    ]
+    for turns, ack, date, slot in cases:
+        with subtests.test(turns=turns, ack=ack), new_case(tmp_path) as start:
+            confirmed(
+                start, UNREACHABLE, turns, ack, "reattempt", dict(date=f"2026-12-{date}", slot=slot)
+            )
 
 
-@pytest.mark.parametrize(
-    "turns,ack,action",
-    [
+def test_change_action(tmp_path, subtests):
+    cases = [
         (["kal shaam", "actually nahi chahiye wapas bhej do"], "haan", "rto"),
         (["tomorrow morning", "i didnt order this"], "yes", "rto"),
         (["UPI please", "changed my mind. cancel the order"], "yes", "rto"),
@@ -114,15 +128,14 @@ def test_delivery(start, turns, ack, date, slot):
         (["cancel", "no", "link bhejna online pay karunga"], "haan", "prepaid"),
         (["kal morning", "send me a payment lnk instead"], "ok", "prepaid"),
         (["cash nhi h, upi chalega?"], "haan ji", "prepaid"),
-    ],
-)
-def test_change_action(start, turns, ack, action):
-    confirmed(start, CASH, turns, ack, action, {})
+    ]
+    for turns, ack, action in cases:
+        with subtests.test(turns=turns, ack=ack), new_case(tmp_path) as start:
+            confirmed(start, CASH, turns, ack, action, {})
 
 
-@pytest.mark.parametrize(
-    "rejection",
-    [
+def test_no_stale_or_contradictory_consent(tmp_path, subtests):
+    cases = [
         "not tomorrow",
         "I won't be home tomorrow morning",
         "tomorrow evening won't work",
@@ -153,20 +166,19 @@ def test_change_action(start, turns, ack, action):
         "tomorrow at 11pm",
         "tomorrow morning at 6pm",
         "actually 31/02/2026",
-    ],
-)
-def test_no_stale_or_contradictory_consent(start, rejection):
-    w, remote, cid = start()
-    w.receive(cid, "tomorrow morning")
-    assert w.receive(cid, rejection)
-    assert "proposal" not in w.store.read(cid)["state"]
-    w.receive(cid, "yes")
-    assert not remote.effects
+    ]
+    for rejection in cases:
+        with subtests.test(rejection=rejection), new_case(tmp_path) as start:
+            w, remote, cid = start()
+            w.receive(cid, "tomorrow morning")
+            assert w.receive(cid, rejection)
+            assert "proposal" not in w.store.read(cid)["state"]
+            w.receive(cid, "yes")
+            assert not remote.effects
 
 
-@pytest.mark.parametrize(
-    "text",
-    [
+def test_stop_dominates_pending_and_duplicate_messages(tmp_path, subtests):
+    cases = [
         "STOP!",
         "STOP. No more pls",
         "STOP, return this too",
@@ -178,20 +190,19 @@ def test_no_stale_or_contradictory_consent(start, rejection):
         "don't whatsapp me",
         "unsubscribe me please",
         "stop contacting me",
-    ],
-)
-def test_stop_dominates_pending_and_duplicate_messages(start, text):
-    w, remote, cid = start()
-    w.receive(cid, "UPI please")
-    assert w.receive(cid, text)
-    assert [x["action"] for x in remote.effects] == ["opt_out"]
-    assert not w.receive(cid, "yes")
-    assert not w.receive(cid, "STOP")
+    ]
+    for text in cases:
+        with subtests.test(text=text), new_case(tmp_path) as start:
+            w, remote, cid = start()
+            w.receive(cid, "UPI please")
+            assert w.receive(cid, text)
+            assert [x["action"] for x in remote.effects] == ["opt_out"]
+            assert not w.receive(cid, "yes")
+            assert not w.receive(cid, "STOP")
 
 
-@pytest.mark.parametrize(
-    "turns,line,landmark,pin",
-    [
+def test_corrected_fields(tmp_path, subtests):
+    cases = [
         (["Flat 4, Green Rd, PIN 600001, near Park"], "Flat 4, Green Rd", "Park", "600001"),
         (["Flat 4, Green Rd", "Park", "600 001"], "Flat 4, Green Rd", "Park", "600001"),
         (
@@ -225,17 +236,17 @@ def test_stop_dominates_pending_and_duplicate_messages(start, text):
             "Park",
             "600001",
         ),
-    ],
-)
-def test_corrected_fields(start, turns, line, landmark, pin):
-    confirmed(
-        start,
-        ADDRESS,
-        turns,
-        "yes",
-        "address_update",
-        dict(line1=line, landmark=landmark, pincode=pin),
-    )
+    ]
+    for turns, line, landmark, pin in cases:
+        with subtests.test(turns=turns, line=line), new_case(tmp_path) as start:
+            confirmed(
+                start,
+                ADDRESS,
+                turns,
+                "yes",
+                "address_update",
+                dict(line1=line, landmark=landmark, pincode=pin),
+            )
 
 
 @pytest.mark.parametrize(

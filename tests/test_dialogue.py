@@ -120,9 +120,8 @@ def test_confirm_first(text, action):
     assert ask("yes", state)[2] == action
 
 
-@pytest.mark.parametrize(
-    "text,action",
-    [
+def test_interruptions(subtests):
+    cases = [
         ("STOP", "opt_out"),
         ("Stop bhejna band karo", "opt_out"),
         ("Please don't message me", "opt_out"),
@@ -133,29 +132,28 @@ def test_confirm_first(text, action):
         ("free delivery?", "no_promise"),
         ("Speak to a human", "handoff"),
         ("Who won the match today?", "redirect"),
-    ],
-)
-def test_interruptions(text, action):
-    assert is_stop(text) == (action == "opt_out")
-    state = ask("tomorrow morning")[0]
-    state, reply, result, payload = ask(text, state)
-    assert result == action and reply
-    assert not payload
+    ]
+    for text, action in cases:
+        with subtests.test(text=text, action=action):
+            assert is_stop(text) == (action == "opt_out")
+            state = ask("tomorrow morning")[0]
+            state, reply, result, payload = ask(text, state)
+            assert result == action and reply
+            assert not payload
 
 
-@pytest.mark.parametrize(
-    "text",
-    [
+def test_opt_out_ignores_politeness_and_punctuation(subtests):
+    cases = [
         "Kindly STOP!!",
         "Pls stop.",
         "Do not text again",
         "STOP 🙏",
         "मैसेज न करें",
         "இனி செய்தி அனுப்ப வேண்டாம்",
-    ],
-)
-def test_opt_out_ignores_politeness_and_punctuation(text):
-    assert is_stop(text)
+    ]
+    for text in cases:
+        with subtests.test(text=text):
+            assert is_stop(text)
 
 
 def test_submitted_address_with_abbreviations_and_postfix_landmark():
