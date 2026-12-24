@@ -19,3 +19,15 @@
 **/.env*
 **/.local
 **/dist
+**/*.key
+**/*.pem
+**/*.p12
+**/*.pfx
+**/*.sqlite*
+**/*.db
+**/*.db-*
+**/*.zip
+**/*.log
+**/.npmrc
+**/ndr_events.jsonl
+**/sample_conversations.jsonl

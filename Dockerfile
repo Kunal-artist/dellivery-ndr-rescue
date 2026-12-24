@@ -12,7 +12,7 @@ WORKDIR /srv
 COPY requirements.txt ./
 RUN pip install --no-cache-dir --only-binary=:all: -r requirements.txt && pip check
 RUN install -d -m 0700 -o 10001 -g 10001 /data
-COPY app/ ./app/
+COPY app/*.py ./app/
 COPY --from=ui /ui/dist ./web/dist
 USER 10001:10001
 CMD ["sh", "-c", "exec python -m uvicorn app.main:create_app --factory --host 0.0.0.0 --port \"$PORT\" --no-access-log --workers 1"]
