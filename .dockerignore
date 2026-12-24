@@ -2,6 +2,9 @@
 !app/
 !app/*.py
 !requirements.txt
+!scripts/
+scripts/*
+!scripts/serve.py
 !web/
 !web/index.html
 !web/package.json

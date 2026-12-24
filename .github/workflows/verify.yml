@@ -118,12 +118,16 @@ jobs:
           DATA_KEY="$(python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')"
           OPS_TOKEN="$(openssl rand -hex 24)"
           export DATA_KEY OPS_TOKEN
-          docker run -d --name judge -p 127.0.0.1:8062:8080 -e DATA_KEY -e OPS_TOKEN -e ENABLE_EVAL=true rescue-test
+          mkdir -p "$RUNNER_TEMP/railway-volume"
+          docker run --rm --user 0:0 -v "$RUNNER_TEMP/railway-volume:/data" rescue-test sh -ec 'chown 0:0 /data && chmod 700 /data'
+          docker run -d --name judge --user 0:0 -v "$RUNNER_TEMP/railway-volume:/data" -e RAILWAY_VOLUME_MOUNT_PATH=/data -p 127.0.0.1:8062:8080 -e DATA_KEY -e OPS_TOKEN -e ENABLE_EVAL=true rescue-test
           trap 'docker rm -f judge' EXIT
           if ! curl -fsS --retry 25 --retry-all-errors --retry-delay 2 --max-time 5 http://127.0.0.1:8062/healthz; then
             docker logs --tail 40 judge
             exit 1
           fi
+          docker exec judge grep -Eq '^Uid:[[:space:]]+10001[[:space:]]+10001' /proc/1/status
+          docker exec --user 10001:10001 judge test -s /data/demo.sqlite
           python scripts/smoke.py --judge
 
   deploy:
