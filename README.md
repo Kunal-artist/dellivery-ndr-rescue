@@ -99,6 +99,6 @@ Repeated input variations run as labeled subtests. A fresh checkout skips the pi
 
 ## Delivery and operating limits
 
-[GitHub Actions](.github/workflows/verify.yml) checks repository history, dependencies, formatting, application behavior, browser flows and the Docker image. A push to `main` also runs the verified pilot pack. Deployment requires explicit configuration. See the [release guide](docs/release.md) for the CI gates, hosting choices and rollback.
+[GitHub Actions](.github/workflows/verify.yml) checks repository history, dependencies, formatting, application behavior, browser flows and the Docker image. A push to `main` also checks the pilot archive. If the organizer’s link returns 404, CI reports the missing replay and blocks configured releases. Deployment requires explicit configuration. See the [release guide](docs/release.md) for the CI gates, hosting choices and rollback.
 
 This pilot uses one application process and a persistent writable volume. Restarting with ephemeral storage can lose opt-outs, quota reservations and unfinished work. The customer channel is a WhatsApp-style web chat. Carrier calls require a separately configured trial. Review [operator access, retention and incident handling](docs/runbook.md) before handling real customer data.
