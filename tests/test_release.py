@@ -1,5 +1,7 @@
 """Host the judge configuration against a private simulator and restart it."""
 
+import os
+
 import pytest
 from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
@@ -10,9 +12,9 @@ from app.simulator import Simulator
 from app.tms import Tms
 
 
-@pytest.fixture(params=["RENDER", "RAILWAY_ENVIRONMENT"])
+@pytest.fixture(params=["RENDER", "RAILWAY_ENVIRONMENT", "RESCUE_HOSTED"])
 def hosted(tmp_path, monkeypatch, request):
-    monkeypatch.setenv(request.param, "test")
+    monkeypatch.setenv(request.param, "true")
     monkeypatch.setenv("RESCUE_HOME", str(tmp_path))
     monkeypatch.setenv("ENABLE_EVAL", "true")
     for key in ("DATA_KEY", "OPS_TOKEN", "GEMINI_API_KEY", "TMS_API_KEY"):
@@ -24,6 +26,12 @@ def test_host_must_set_encryption_and_operator_credentials(hosted):
     with pytest.raises(RuntimeError, match="DATA_KEY"):
         create_app()
     hosted.setenv("DATA_KEY", Fernet.generate_key().decode())
+    with pytest.raises(RuntimeError, match="OPS_TOKEN"):
+        create_app()
+    hosted.setenv("OPS_TOKEN", " " * 24)
+    with pytest.raises(RuntimeError, match="OPS_TOKEN"):
+        create_app()
+    hosted.setenv("OPS_TOKEN", os.environ["DATA_KEY"])
     with pytest.raises(RuntimeError, match="OPS_TOKEN"):
         create_app()
 

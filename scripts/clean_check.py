@@ -32,10 +32,30 @@ def main():
         k: v
         for k, v in os.environ.items()
         if not k.upper().startswith(
-            ("GEMINI_", "TMS_", "RESCUE_", "RAILWAY_", "RENDER", "SMOKE_", "PYTHON", "PYTEST_")
+            (
+                "GEMINI_",
+                "TMS_",
+                "RESCUE_",
+                "RAILWAY_",
+                "RENDER",
+                "VOICE_",
+                "TWILIO_",
+                "SMOKE_",
+                "PYTHON",
+                "PYTEST_",
+            )
         )
     }
-    for key in ("DATA_KEY", "OPS_TOKEN", "DESK_SCALE", "SHOTS", "VIRTUAL_ENV", "NODE_PATH"):
+    for key in (
+        "DATA_KEY",
+        "OPS_TOKEN",
+        "ENABLE_VOICE",
+        "BRAND_POLICIES",
+        "DESK_SCALE",
+        "SHOTS",
+        "VIRTUAL_ENV",
+        "NODE_PATH",
+    ):
         env.pop(key, None)
     env.update(
         ENABLE_EVAL="false", PYTHONUTF8="1", PYTHONNOUSERSITE="1", PIP_DISABLE_PIP_VERSION_CHECK="1"

@@ -2,6 +2,7 @@
 
 import hmac
 import os
+import re
 import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -56,10 +57,18 @@ class New(Body):
     lang: str | None = None
 
 
+def hosted():
+    return bool(
+        os.getenv("RAILWAY_ENVIRONMENT")
+        or os.getenv("RENDER")
+        or os.getenv("RESCUE_HOSTED", "").lower() == "true"
+    )
+
+
 def data_key(home):
     if secret := os.getenv("DATA_KEY"):
         return secret.encode()
-    if os.getenv("RAILWAY_ENVIRONMENT") or os.getenv("RENDER"):
+    if hosted():
         raise RuntimeError("Configure DATA_KEY before deploying.")
     path = home / "desk.key"
     if not path.exists():
@@ -74,8 +83,11 @@ def create_app(live=None):
     token = os.getenv("OPS_TOKEN", "")
     key = os.getenv("TMS_API_KEY", "")
     enabled = os.getenv("ENABLE_EVAL", "").lower() == "true"
-    if (key or os.getenv("RAILWAY_ENVIRONMENT") or os.getenv("RENDER")) and len(token) < 16:
-        raise RuntimeError("Set OPS_TOKEN to a long random value for live or hosted use.")
+    if (key or hosted()) and (
+        not re.fullmatch(r"[!-~]{16,}", token) or token.encode() == secret or token == key
+    ):
+        raise RuntimeError("Set OPS_TOKEN to a separate random value for live or hosted use.")
+    revision = os.getenv("RENDER_GIT_COMMIT") or os.getenv("RAILWAY_GIT_COMMIT_SHA", "")
     policies = policy.configured()
     owns_live = live is None
     live = live or Tms(
@@ -195,6 +207,7 @@ def create_app(live=None):
             "ok": True,
             "workers": "degraded" if failures else "ok",
             "gemini_configured": gemini is not None,
+            **({"revision": revision} if re.fullmatch("[0-9a-f]{40}", revision) else {}),
         }
 
     if enabled:
