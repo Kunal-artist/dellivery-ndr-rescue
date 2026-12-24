@@ -75,6 +75,7 @@ def test_judge_restarts_are_isolated_and_do_not_repeat_payment(hosted):
 def test_release_probe_uses_exact_hooks_and_no_business_mutation(hosted):
     hosted.setenv("DATA_KEY", Fernet.generate_key().decode())
     hosted.setenv("OPS_TOKEN", "synthetic-operator-auth")
+    hosted.setenv("RENDER_GIT_COMMIT", "a" * 40)
     sim = Simulator([dict(awb="DLTEST", ndr_id="N1", reason_code="CUSTOMER_NOT_REACHABLE")])
     tms = Tms("https://test.invalid", sim.transport, limit=None)
     try:
@@ -85,6 +86,9 @@ def test_release_probe_uses_exact_hooks_and_no_business_mutation(hosted):
             assert not sim.effects
         hosted.setenv("ENABLE_EVAL", "false")
         with TestClient(create_app(live=tms)) as http:
+            probe(http, protected=True, revision="a" * 40)
+            with pytest.raises(SystemExit, match="Unexpected deployment"):
+                probe(http, protected=True, revision="b" * 40)
             with pytest.raises(SystemExit, match="Missing evaluator"):
                 probe(http, judge=True)
     finally:

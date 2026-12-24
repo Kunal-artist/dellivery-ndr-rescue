@@ -1,43 +1,141 @@
-name: Verify rescue desk
+name: Rescue CI and delivery
 
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+env:
+  PYTHON_VERSION: '3.11'
+  NODE_VERSION: '24'
+  PIP_DISABLE_PIP_VERSION_CHECK: '1'
+  ENABLE_EVAL: 'false'
+  VOICE_TRIAL_CONSENT: 'false'
+
 jobs:
+  audit:
+    name: History and dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify tools and scan all fetched history
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o gitleaks.tar.gz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf gitleaks.tar.gz gitleaks
+          curl -fsSL --retry 3 -o actionlint.tar.gz https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  actionlint.tar.gz" | sha256sum -c -
+          tar -xzf actionlint.tar.gz actionlint
+          cd "$GITHUB_WORKSPACE"
+          "$RUNNER_TEMP/gitleaks" git --redact=100 --log-opts="--all --full-history" .
+          "$RUNNER_TEMP/actionlint"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: python scripts/check_public.py
+      - run: python -m pip install pip-audit==2.10.1
+      - run: pip-audit --strict --no-deps --disable-pip -r requirements-dev.txt
+      - run: npm audit --prefix web --audit-level=high
+
   verify:
+    name: Application and browser tests
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    env:
-      GEMINI_API_KEY: ''
-      TMS_API_KEY: ''
-      ENABLE_EVAL: 'false'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.11'
-      - uses: actions/setup-node@v4
+          python-version: ${{ env.PYTHON_VERSION }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
-      - run: python -m pip install -r requirements-dev.txt
+          node-version: ${{ env.NODE_VERSION }}
+      - run: python -m pip install --only-binary ":all:" -r requirements-dev.txt
+      - run: python -m pip check
+      - run: ruff check app scripts tests
+      - run: ruff format --line-length 100 --check app scripts tests
       - run: npm ci --prefix web
       - run: npm --prefix web run build
-      - run: ruff check app scripts tests
-      - run: python -m pytest -q
+      - name: Verify public pilot archive on main
+        if: github.event_name == 'push'
+        run: |
+          mkdir -p .local
+          curl -fsSL --retry 3 -o .local/dellivery_pack_v1.zip https://github.com/neeraj0786/aiopen-r2-datasets/releases/download/dellivery-v1/dellivery_pack_v1.zip
+          python scripts/evaluate.py --suite pilot --min-pct 100
+      - run: python -m pytest -q -rs --tb=short
       - run: python scripts/evaluate.py --suite challenge --min-pct 100
+      - run: python -m scripts.blind_replay --recorded
       - run: npx playwright install --with-deps chromium
         working-directory: web
       - run: npm --prefix web run test:e2e
-      - name: Check judge container without a customer key
+
+  image:
+    name: Container and judge contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: python -m pip install --only-binary ":all:" -r requirements.txt
+      - name: Build and probe a disposable deployment
         run: |
+          set -euo pipefail
           docker build -t rescue-test .
-          export DATA_KEY="$(python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')"
-          export OPS_TOKEN="$(openssl rand -hex 24)"
-          docker run -d --name judge -p 127.0.0.1:8062:8080 -e DATA_KEY -e OPS_TOKEN -e ENABLE_EVAL=true -e RAILWAY_ENVIRONMENT=test rescue-test
-          trap 'docker stop judge' EXIT
-          curl --fail --retry 10 --retry-connrefused --retry-delay 2 http://127.0.0.1:8062/healthz
+          docker run --rm rescue-test sh -ec 'test "$(id -u)" != 0 && test -w /data && test ! -f .env'
+          DATA_KEY="$(python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')"
+          OPS_TOKEN="$(openssl rand -hex 24)"
+          export DATA_KEY OPS_TOKEN
+          docker run -d --name judge -p 127.0.0.1:8062:8080 -e DATA_KEY -e OPS_TOKEN -e ENABLE_EVAL=true rescue-test
+          trap 'docker rm -f judge' EXIT
+          curl --fail --retry 20 --retry-connrefused --retry-delay 2 http://127.0.0.1:8062/healthz
           python scripts/smoke.py --judge
+
+  deploy:
+    name: Deploy verified revision to Render
+    needs: [audit, verify, image]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_TARGET == 'render'
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: rescue-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Reject superseded releases
+        env:
+          GH_READ_TOKEN: ${{ github.token }}
+        run: |
+          head_sha="$(curl -fsS -H "Authorization: Bearer $GH_READ_TOKEN" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/commits/main" | jq -er .sha)"
+          test "$head_sha" = "$GITHUB_SHA"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: python -m pip install --only-binary ":all:" -r requirements.txt
+      - name: Request commit and verify deployed service
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+          RESCUE_URL: ${{ vars.RESCUE_URL }}
+          EXPECT_EVAL: ${{ vars.EXPECT_EVAL }}
+        run: python -m scripts.deploy

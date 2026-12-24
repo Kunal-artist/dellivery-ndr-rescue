@@ -12,12 +12,14 @@ def require(condition, message):
         raise SystemExit(message)
 
 
-def probe(http, judge=False):
+def probe(http, judge=False, *, protected=False, revision=None):
     health = http.get("/healthz")
     require(health.status_code == 200, "Health check failed")
     state = health.json()
     require(state.get("ok") is True and state.get("workers") == "ok", "Worker health failed")
-    if not judge:
+    if revision:
+        require(state.get("revision") == revision, "Unexpected deployment revision")
+    if not (judge or protected):
         return
     for path in ("/", "/chat"):
         page = http.get(path)
@@ -37,7 +39,10 @@ def probe(http, judge=False):
     # Empty payloads check the exact routes without triggering a TMS or Gemini request.
     for suffix in ("", "/probe/messages"):
         result = http.post("/api/eval/conversations" + suffix, json={})
-        require(result.status_code == 422, "Missing evaluator route or request validation")
+        if judge:
+            require(result.status_code == 422, "Missing evaluator route or request validation")
+        else:
+            require(result.status_code == 404, "Evaluator should be disabled")
 
 
 def nonempty(response, name):
@@ -81,7 +86,10 @@ def main():
     args.add_argument(
         "--live", action="store_true", help="Send one neutral message with a disposable key"
     )
+    args.add_argument("--protected", action="store_true", help="Check UI and disabled evaluator")
     options = args.parse_args()
+    if options.protected and (options.live or options.judge):
+        args.error("--protected requires disabled evaluator routes")
     url = os.environ.get("RESCUE_URL", "http://127.0.0.1:8062").rstrip("/")
     base = httpx.URL(url)
     require(
@@ -100,7 +108,7 @@ def main():
         with httpx.Client(
             base_url=url, timeout=70, trust_env=False, follow_redirects=False
         ) as http:
-            probe(http, options.judge)
+            probe(http, options.judge, protected=options.protected)
             if options.live:
                 exercise(http, os.getenv("SMOKE_AWB"), os.getenv("SMOKE_KEY"))
                 print("Both hooks replied. Write verification is separate.")

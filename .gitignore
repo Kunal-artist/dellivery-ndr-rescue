@@ -3,6 +3,13 @@
 .env
 .env.*
 !.env.example
+.npmrc
+.pypirc
+.netrc
+*.p12
+*.pfx
+*.db
+*.db-*
 *.pem
 *.key
 *.log
