@@ -80,15 +80,25 @@ def verify(key, *, opt_out="STOP"):
     tms = Tms(BASE_URL, transport=transport)
     routes = "/api/eval/conversations"
     cases = [
-        ("CUSTOMER_NOT_REACHABLE", "en", [day + " evening", "yes"], "REATTEMPT_SCHEDULED"),
-        ("COD_NOT_READY", "hinglish", ["UPI link bhej do", "Haan"], "PAYMENT_LINK_SENT"),
+        (
+            "CUSTOMER_NOT_REACHABLE",
+            "en",
+            [day + " evening", "हाँ, डिलीवरी कर दीजिए"],
+            "REATTEMPT_SCHEDULED",
+        ),
+        (
+            "COD_NOT_READY",
+            "hinglish",
+            ["UPI link bhej do", "ஆம், லிங்க் அனுப்புங்கள்"],
+            "PAYMENT_LINK_SENT",
+        ),
         (
             "ADDRESS_ISSUE",
             "en",
             [
                 "Flat 8, Demo Road, near Demo Gate, PIN {pin}",
                 "Actually wrong house number, use flat 19",
-                "Yes",
+                "हाँ, पता अपडेट कर दो",
             ],
             "ADDRESS_UPDATED",
         ),
@@ -98,7 +108,7 @@ def verify(key, *, opt_out="STOP"):
             ["Flat 17, Spring Street near park, {other_city}, {other_pin}", "yes"],
             "REVIEW",
         ),
-        ("CUSTOMER_REFUSED", "hi", ["वापस भेज दीजिए", "हाँ"], "RTO_CONFIRMED"),
+        ("CUSTOMER_REFUSED", "hi", ["वापस भेज दीजिए", "हाँ, वापस भेज दें"], "RTO_CONFIRMED"),
         ("CUSTOMER_NOT_REACHABLE", "ta", [opt_out], "CUSTOMER_OPTED_OUT"),
     ]
     with (

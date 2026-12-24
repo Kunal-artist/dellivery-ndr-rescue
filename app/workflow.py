@@ -263,12 +263,18 @@ class Workflow:
                 raise Blocked()
             if not stop and c["status"] in ("closed", "stopped"):
                 return []
-            if (
-                not stop
-                and c["status"] == "resolved"
-                and dialogue.acknowledgement(text, c["outcome"])
-            ):
-                return []
+            if not stop and c["status"] == "resolved":
+                # Judge retries have no message ID. A new browser send does, even
+                # if it only says thanks. Keep its delivery receipt in the chat.
+                previous = next(
+                    (m["text"] for m in reversed(c["messages"]) if m["actor"] == "customer"), None
+                )
+                if not client_id and text == previous:
+                    return []
+                if dialogue.acknowledgement(text, c["outcome"], allow_instruction=not client_id):
+                    message(c, now, "customer", text, client_id)
+                    self.store.save(c)
+                    return []
             end_call(c, now)
             c["replied"] = True
             message(c, now, "customer", text, client_id)

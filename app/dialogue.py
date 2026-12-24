@@ -20,14 +20,50 @@ YES = (
     r"ஆம்|ஆமாம்|ஆமா|சரி|சரிதான்|உறுதி|உறுதி செய்கிறேன்|seri|sari|👍)"
     r"(?: (?:correct|please|pls|plz|thanks|thank you|confirm|confirmed|go ahead|do it|kr do|"
     r"proceed|that'?s right|sahi hai|theek hai|thik hai|kar do|kar dena|kardo|ji|haan|pakka|bilkul|"
-    r"हाँ|हां|सही है|ठीक है|जी|पक्का|कर दो|कर दीजिए|சரி|சரிதான்|உறுதி|செய்யுங்கள்|பண்ணுங்க|நன்றி|👍))*"
+    r"हाँ|हां|सही है|ठीक है|जी|पक्का|(?:कन्फर्म |पुष्टि )?कर (?:दो|दें|दीजिए|दीजिये)|சரி|சரிதான்|உறுதி|செய்யுங்கள்|பண்ணுங்க|உறுதிப்படுத்துங்கள்|நன்றி|👍))*"
 )
 # A repeated instruction can confirm only the corresponding pending action.
+HI_SEND = r"भेज(?:ें|ो| दो| देना| दें| दीजि(?:ए|ये))"
+HI_DO = r"कर(?:ें|ो| दो| देना| दें| दीजि(?:ए|ये))"
+TA_SEND = r"அனுப்ப(?:வும்|ுங்க(?:ள்)?)"
+TA_DO = r"(?:செய்ய(?:வும்|ுங்க(?:ள்)?)|பண்ணுங்க(?:ள்)?)"
 CONFIRM_ACTION = {
-    "rto": r"return (?:it|this)|send it back|cancel (?:it|this)|wapas bhej do|वापस भेज(?:ें|ो| दो| दीजिए)|திருப்பி அனுப்பவும்",
-    "prepaid": r"send (?:me )?(?:the |a )?(?:payment )?link|link bhej (?:do|dena)|लिंक भेजें|(?:இணைப்பை )?அனுப்புங்கள்",
-    "reattempt": r"reschedule it|book (?:it|the slot)|schedule it|डिलीवरी कर दें|அனுப்புங்க(?:ள்)?",
+    "rto": (
+        r"return (?:it|this)|send it back|cancel (?:it|this)|wapas bhej do|"
+        rf"(?:ऑर्डर )?(?:वापस {HI_SEND}|(?:रिटर्न|रद्द|कैंसिल) {HI_DO})|"
+        rf"(?:ஆர்டரை )?(?:திருப்பி {TA_SEND}|(?:ரத்து|ரிட்டர்ன்) {TA_DO})"
+    ),
+    "prepaid": (
+        r"send (?:me )?(?:the |a )?(?:payment )?link|link bhej (?:do|dena)|"
+        rf"(?:(?:मुझे )?(?:(?:पेमेंट|भुगतान का|यूपीआई) )?लिंक )?{HI_SEND}|"
+        rf"(?:(?:கட்டண|பேமெண்ட்) )?(?:இணைப்பை|லிங்க்|லிங்கை) {TA_SEND}|{TA_SEND}"
+    ),
+    "reattempt": (
+        r"reschedule it|book (?:it|the slot)|schedule it|"
+        rf"(?:फिर से |दोबारा )?(?:(?:डिलीवरी|डिलीवर|रीशेड्यूल|शेड्यूल|(?:स्लॉट )?बुक) {HI_DO}|{HI_SEND}|आ जाइए|ले आइए)|"
+        rf"(?:மீண்டும் )?(?:(?:டெலிவரி|புக்|ரீஷெட்யூல்|மறுபதிவு) {TA_DO}|{TA_SEND}|கொண்டு வாருங்கள்|வாருங்கள்)"
+    ),
+    "address_update": (
+        r"update (?:my |the )?address|"
+        rf"(?:नया )?(?:पता|एड्रेस) (?:अपडेट {HI_DO}|बदल (?:दो|दें|दीजिए))|"
+        rf"(?:முகவரியை|முகவரி) (?:மாற்றுங்கள்|மாற்றவும்|புதுப்பிக்கவும்|அப்டேட் {TA_DO})"
+    ),
 }
+# Accept only a bounded restatement. A different day or period is an edit.
+BOOKING_ECHO = re.compile(
+    rf"{YES} (?P<when>(?:(?:{slots.DAY}) )?(?:{slots.PERIOD})|(?:{slots.DAY}))"
+    rf"(?: को| ko)?(?: (?:{CONFIRM_ACTION['reattempt']}))?"
+)
+
+
+def repeats_booking(norm: str, fields: dict, now: datetime) -> bool:
+    match = BOOKING_ECHO.fullmatch(norm)
+    if not match:
+        return False
+    echo = slots.parse(match["when"], now)
+    return bool(echo) and echo.items() <= fields.items()
+
+
 NO = r"no|nope|no thanks|not now|wait|nahi|nhi|nahi ji|नहीं|नही|ना|இல்லை"
 CHANNEL = r"\b(?:msgs?|messages?|messaging|texts?|sms|calls?|whatsapp|notifications?|pings?)\b|संदेश|मैसेज|मेसेज|संपर्क|कॉल|செய்தி|மெசேஜ்|தொடர்பு"
 # An ambiguous objection must not reach parcel-refusal rules or model inference.
@@ -228,11 +264,14 @@ def confirms(norm: str, action: str | None) -> bool:
     return bool(re.fullmatch(rf"(?:(?:{YES}|please|pls) )?(?:{instruction})", norm))
 
 
-def acknowledgement(text: str, outcome: str) -> bool:
+def acknowledgement(text: str, outcome: str, *, allow_instruction: bool = True) -> bool:
     """A duplicate confirmation or simple thanks should not reopen a verified case."""
-    norm = plain(clean(text))
+    raw = clean(text)
+    if "?" in raw:
+        return False
+    norm = plain(raw)
     return bool(
-        confirms(norm, outcome)
+        confirms(norm, outcome if allow_instruction else None)
         or re.fullmatch(
             r"(?:thanks|thank you|thank u|thx|ty|shukriya|dhanyavaad|धन्यवाद|शुक्रिया|நன்றி)(?: [🙏👍])?",
             norm,
@@ -385,6 +424,8 @@ def turn(
     # Only a complete, affirmative utterance may confirm. Corrections must
     # create a fresh proposal and invalidate the previous approval target.
     affirmative = confirms(norm, proposal["action"] if proposal else None)
+    if proposal and proposal["action"] == "reattempt" and not affirmative:
+        affirmative = repeats_booking(norm, proposal["payload"], now)
     if affirmative and "?" in raw:
         if proposal:
             return propose(proposal["action"], proposal["payload"])

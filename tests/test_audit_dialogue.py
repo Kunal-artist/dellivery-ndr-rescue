@@ -38,6 +38,21 @@ def test_replies_confirm_only_the_matching_proposal(subtests):
         ("நாளைக்கு சாயங்காலம்", "சரி அனுப்புங்க", "reattempt", "ta"),
         ("naalaiku evening", "seri", "reattempt", "ta"),
         ("tomorrow evening", "book it", "reattempt", "en"),
+        ("कल शाम आएं", "हाँ, कल शाम को भेज दीजिए।", "reattempt", "hi"),
+        ("कल शाम आएं", "हां, डिलीवरी कर दो", "reattempt", "hi"),
+        ("कल शाम आएं", "हाँ, रीशेड्यूल कर दें", "reattempt", "hi"),
+        ("நாளை மாலை", "ஆம், மீண்டும் டெலிவரி செய்யுங்கள்", "reattempt", "ta"),
+        ("நாளை மாலை", "சரி, நாளை மாலை கொண்டு வாருங்கள்", "reattempt", "ta"),
+        ("payment link please", "हाँ, पेमेंट लिंक भेज दीजिए", "prepaid", "hi"),
+        ("payment link please", "हाँ लिंक भेज दो", "prepaid", "hi"),
+        ("payment link please", "ஆம், லிங்க் அனுப்புங்கள்", "prepaid", "ta"),
+        ("payment link please", "ஆம், கட்டண இணைப்பை அனுப்பவும்", "prepaid", "ta"),
+        ("return it", "हाँ, वापस भेज दें", "rto", "hi"),
+        ("return it", "हाँ रिटर्न कर दो", "rto", "hi"),
+        ("return it", "ஆம், திருப்பி அனுப்புங்கள்", "rto", "ta"),
+        ("return it", "ஆம், ரத்து செய்யுங்கள்", "rto", "ta"),
+        ("Flat 7 near Mall 560001", "हाँ पता अपडेट कर दो", "address_update", "hi"),
+        ("Flat 7 near Mall 560001", "ஆம், முகவரியை மாற்றுங்கள்", "address_update", "ta"),
     ]
     for request_text, approval, expected, language in cases:
         with subtests.test(request_text=request_text, approval=approval):
@@ -125,3 +140,21 @@ def test_rejected_time_is_not_proposed(turn):
 )
 def test_unavailable_constraints_require_clarification(text):
     assert "proposal" not in run(text)[0]
+
+
+def test_confirmation_never_overrides_an_edit_or_another_action(subtests):
+    for message in (
+        "हाँ कल सुबह भेज दीजिए",
+        "சரி நாளை காலை கொண்டு வாருங்கள்",
+        "हाँ, डिलीवरी कर दो?",
+        "ஆம், மீண்டும் டெலிவரி செய்ய வேண்டாம்",
+        "हाँ, वापस भेज दीजिए",
+        "ஆம், லிங்க் அனுப்புங்கள்",
+        "हाँ, लेकिन डिस्काउंट दोगे तो",
+        "हाँ कल शाम या सुबह भेज दो",
+    ):
+        with subtests.test(message=message):
+            state, _, action, _ = run("tomorrow evening", message)
+            assert action not in {"rto", "prepaid", "reattempt", "address_update"}
+            if "सुबह भेज दीजिए" in message or "காலை" in message:
+                assert state["proposal"]["payload"]["slot"] == "morning"

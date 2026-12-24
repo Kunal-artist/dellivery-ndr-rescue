@@ -185,3 +185,19 @@ def test_poll_restart_deduplicates_opening(desk):
     w.poll("key")
     assert len(w.store.inbox(w.tenant("key"))) == 66
     assert len(w.store.read(cid)["messages"]) == 1
+
+
+def test_resolved_chat_journals_ack_once_and_escalates_a_question(desk):
+    w, remote, cid = desk
+    w.receive(cid, "tomorrow morning")
+    w.receive(cid, "yes")
+    for _ in range(2):
+        assert w.receive(cid, "Thanks!", client_id="acknowledged") == []
+    case = w.store.read(cid)
+    assert case["status"] == "resolved"
+    assert [m["text"] for m in case["messages"] if m.get("client_id") == "acknowledged"] == [
+        "Thanks!"
+    ]
+    assert w.receive(cid, "Book it?", client_id="question")
+    assert w.store.read(cid)["status"] == "needs_ops"
+    assert len(remote.effects) == 1
