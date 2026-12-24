@@ -207,7 +207,11 @@ def create_app(live=None):
             "ok": True,
             "workers": "degraded" if failures else "ok",
             "gemini_configured": gemini is not None,
-            **({"revision": revision} if re.fullmatch("[0-9a-f]{40}", revision) else {}),
+            **(
+                {"revision": revision}
+                if re.fullmatch("[0-9a-f]{40}(?:[0-9a-f]{24})?", revision)
+                else {}
+            ),
         }
 
     if enabled:

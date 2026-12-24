@@ -10,7 +10,9 @@ from scripts.smoke import probe, require
 
 
 def release(http, hook, origin, revision, judge, *, sleep=time.sleep, attempts=60):
-    require(re.fullmatch(r"[a-f0-9]{40}", revision), "Missing or invalid Git commit")
+    require(
+        re.fullmatch(r"[a-f0-9]{40}(?:[a-f0-9]{24})?", revision), "Missing or invalid Git commit"
+    )
     try:
         url = httpx.URL(hook)
         site = httpx.URL(origin)

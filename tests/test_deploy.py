@@ -11,15 +11,15 @@ SHA = "b" * 40
 
 
 def test_release_waits_for_exact_healthy_commit_and_checks_access(subtests):
-    for enabled in (True, False):
-        with subtests.test(enabled=enabled):
-            revisions = iter(["a" * 40, SHA, SHA])
+    for enabled, revision in [(True, SHA), (False, "b" * 64)]:
+        with subtests.test(enabled=enabled, length=len(revision)):
+            revisions = iter(["a" * len(revision), revision, revision])
             requests = []
 
             def service(req):
                 requests.append(req)
                 if req.url.host == "api.render.com":
-                    assert req.method == "POST" and req.url.params["ref"] == SHA
+                    assert req.method == "POST" and req.url.params["ref"] == revision
                     return httpx.Response(202)
                 assert req.url.host == "desk.example.invalid" and not req.url.query
                 if req.url.path == "/healthz":
@@ -41,7 +41,7 @@ def test_release_waits_for_exact_healthy_commit_and_checks_access(subtests):
 
             waits = []
             with httpx.Client(base_url=SITE, transport=httpx.MockTransport(service)) as http:
-                release(http, HOOK, SITE, SHA, str(enabled).lower(), sleep=waits.append)
+                release(http, HOOK, SITE, revision, str(enabled).lower(), sleep=waits.append)
             assert waits == [10]
             assert sum(r.url.host == "api.render.com" for r in requests) == 1
             assert len([r for r in requests if r.url.path.startswith("/api/eval/")]) == 2
@@ -58,6 +58,7 @@ def test_bad_configuration_never_contacts_provider(subtests):
             (HOOK.replace("api.render.com", "example.invalid"), SITE, SHA),
             (HOOK, "http://desk.example.invalid", SHA),
             (HOOK, SITE, "main"),
+            (HOOK, SITE, "b" * 48),
         ]:
             with subtests.test(revision=revision, origin=origin), pytest.raises(SystemExit):
                 release(http, hook, origin, revision, "false")
