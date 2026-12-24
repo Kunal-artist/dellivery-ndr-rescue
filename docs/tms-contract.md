@@ -1,6 +1,6 @@
 # Dellivery TMS sandbox
 
-The application uses the [replacement sandbox](https://d2fx6o52qv8n2b.cloudfront.net/). We tested from the local FastAPI evaluator on 21 and 22 December 2026 with a disposable tenant and synthetic shipments. Public deployment still needs an external check.
+The application uses the [replacement sandbox](https://d2fx6o52qv8n2b.cloudfront.net/). We tested from the local FastAPI evaluator on 21 and 22 December 2026 with a disposable tenant and synthetic shipments. The hostname in the original brief did not resolve during the December 24 check. The replacement served the matching API over HTTPS. Verify the origin with the organizer before using a judging key.
 
 ## Verified requests
 
@@ -32,6 +32,8 @@ A persistent rolling budget allows 30 requests per minute per key, including ret
 ## Reproduce the live check
 
 With a disposable sandbox key supplied privately as `SMOKE_KEY`, run `python -m scripts.verify_sandbox --live`. This creates synthetic NDRs and changes them. It starts a temporary Uvicorn service bound to loopback, checks operator authentication, keeps Gemini disabled and tests both evaluator endpoints over HTTP against the remote TMS. Use `python -m pytest -q tests/test_tms.py` for an offline transport check.
+
+For an independent deployment test, set `RESCUE_URL` to your trusted HTTPS service origin, `EXPECTED_REVISION` to its full Git commit and `SMOKE_KEY` to a **fresh disposable** sandbox key. Run `python -m scripts.verify_sandbox --live --hosted`. The verifier checks the deployment and auth boundaries before sending the key. It creates six synthetic shipments, submits multilingual confirmations to both public hooks, repeats approvals and checks the TMS directly. Allow a minute between groups for the shared sandbox request limit. The hosted check can use the service’s normal model budget. It exercises duplicate customer messages. Only the loopback test forces the lost TMS response.
 
 The live run verified two distinct feed pages and read back exactly one event for each of `REATTEMPT_SCHEDULED`, `PAYMENT_LINK_SENT`, `ADDRESS_UPDATED`, `RTO_CONFIRMED` and `CUSTOMER_OPTED_OUT`. On 22 December the service verified absence of a booking before approval and replayed each final message. Each replay returned an empty reply list. The transport deliberately dropped the first successful booking response. The retry produced one matching booking. After STOP, another customer message received no reply.
 

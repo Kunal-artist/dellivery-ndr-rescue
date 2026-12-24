@@ -121,3 +121,34 @@ def test_judge_over_loopback_http(tmp_path, monkeypatch):
             assert [x["action"] for x in sim.effects] == ["prepaid"]
     finally:
         tms.close()
+
+
+def test_hosted_verifier_checks_origin_and_revision_before_using_a_tenant(monkeypatch, subtests):
+    from scripts import verify_sandbox
+
+    for bad in (
+        "",
+        "http://desk.test",
+        "https://user@desk.test",
+        "https://desk.test/path",
+        "https://desk.test/?key=value",
+        "https://desk.test/#fragment",
+    ):
+        with subtests.test(url=bad):
+            monkeypatch.setenv("RESCUE_URL", bad)
+            with pytest.raises(SystemExit, match="trusted HTTPS"):
+                with verify_sandbox.judge_api(None, True):
+                    pytest.fail("Unexpected access")
+
+    def check(api, judge, revision):
+        assert judge and revision == "expected"
+        assert str(api.base_url) == "https://desk.test"
+        assert not api.follow_redirects and not api.trust_env
+        raise SystemExit("Unexpected deployment revision")
+
+    monkeypatch.setenv("RESCUE_URL", "https://desk.test")
+    monkeypatch.setenv("EXPECTED_REVISION", "expected")
+    monkeypatch.setattr(verify_sandbox, "probe", check)
+    with pytest.raises(SystemExit, match="Unexpected deployment revision"):
+        with verify_sandbox.judge_api(None, True):
+            pytest.fail("Credentials must not be sent when preflight fails")
