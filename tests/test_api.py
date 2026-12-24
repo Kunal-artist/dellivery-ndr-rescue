@@ -188,3 +188,47 @@ def test_new_simulated_failure_has_measurable_contact_time(api):
     cid = client.post("/api/ops", json={"reason": "ADDRESS_ISSUE"}, headers=auth).json()["id"]
     item = client.get("/api/ops/" + cid, headers=auth).json()
     assert item["contact_delay"] is not None and item["contact_delay"] >= 0
+
+
+def test_operator_custom_reply_requires_takeover_and_is_safe_and_idempotent(api, subtests):
+    client, _ = api
+    ops = {"Authorization": "Bearer operator-only"}
+    cid = client.post("/api/ops", headers=ops, json={"reason": "ADDRESS_ISSUE"}).json()["id"]
+    path = f"/api/ops/{cid}/"
+
+    def send(text, **kw):
+        return client.post(path + "custom", headers=ops, json=dict(text=text, **kw))
+
+    text = "Is the side entrance next to the garden open?"
+    assert send(text).status_code == 409
+    case = client.post(path + "claim", headers=ops, json={"text": "ok"}).json()
+    for bad in (
+        "I guarantee a refund",
+        "D i s c o u n t confirmed",
+        "पैसे वापस मिलेंगे",
+        "உங்களுக்கு தள்ளுபடி கிடைக்கும்",
+        "Share your OTP",
+        "Pay at example.org",
+        "Call 9999999999",
+        "Send UPI pin",
+        "STOP",
+        "Free shipping",
+        "Get 10% off",
+    ):
+        with subtests.test(bad=bad):
+            rejected = send(bad)
+            assert rejected.status_code == 422 and bad not in rejected.text
+
+    receipt = dict(client_id="custom-send-1", expected_version=case["version"])
+    delivered = send(text, **receipt).json()
+    replay = send(text, **receipt).json()
+    assert replay["messages"] == delivered["messages"]
+    assert replay["version"] == delivered["version"]
+    assert send("Another entrance?", **receipt).status_code == 409
+    assert send(text, expected_version=case["version"]).status_code == 409
+    assert delivered["operations"] == []
+    assert [m["text"] for m in delivered["messages"] if m["actor"] == "ops"] == [text]
+    for safe in ("पास में कौन सा गेट है?", "அருகில் எந்த வாசல் உள்ளது?"):
+        assert send(safe).json()["messages"][-1]["text"] == safe
+    client.post(path + "simulate", headers=ops, json={"text": "STOP"})
+    assert send(text).status_code == 409

@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 
 from . import dialogue
 from .language import detect, say
+from .operator_reply import checked_reply
 from .policy import DEFAULT
 from .store import Store
 from .timers import due
@@ -73,13 +74,12 @@ def message(case, at, actor, text, client_id=None):
         )
 
 
-def already_received(case, client_id, actor, text):
+def already_received(case, client_id, actor, *allowed):
     """Read the encrypted message journal under the contact lock, before routing a retry."""
     if not client_id:
         return False
     for item in case["messages"]:
         if item.get("client_id") == client_id:
-            allowed = HUMAN.get(text, ()) if actor == "ops" else (text,)
             if item["actor"] != actor or item["text"] not in allowed:
                 raise Blocked()
             return True
@@ -466,17 +466,18 @@ class Workflow:
             )
             self.store.save(c)
 
-    def human(self, cid, template, *, client_id=None, expected_version=None):
+    def human(self, cid, text, *, custom=False, client_id=None, expected_version=None):
         with self._lock(self.store.read(cid)["contact"]):
             c = self.store.read(cid)
-            if already_received(c, client_id, "ops", template):
+            replies = (checked_reply(text),) if custom else HUMAN.get(text, ())
+            if already_received(c, client_id, "ops", *replies):
                 return
             if expected_version is not None and expected_version != c["version"]:
                 raise Blocked()
-            if c["status"] != "human" or self._blocked(c) or template not in HUMAN:
+            if c["status"] != "human" or self._blocked(c) or not replies:
                 raise Blocked()
-            index = ("en", "hinglish", "hi", "ta").index(c["state"]["lang"])
-            message(c, self.clock(), "ops", HUMAN[template][index], client_id)
+            index = 0 if custom else ("en", "hinglish", "hi", "ta").index(c["state"]["lang"])
+            message(c, self.clock(), "ops", replies[index], client_id)
             self.store.save(c)
 
     def can_call(self, c):

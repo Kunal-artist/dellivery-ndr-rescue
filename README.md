@@ -1,6 +1,6 @@
 # Dellivery NDR Rescue
 
-Recover a failed cash-on-delivery shipment through a multilingual chat. The customer can choose another delivery window, correct an address, switch to prepaid or confirm a return. An operator can step in and see exactly what the transport system recorded.
+Recover a failed cash-on-delivery shipment through a multilingual chat. The customer can choose another delivery window, correct an address, switch to prepaid or confirm a return. An operator can take over, send a quick reply or write a delivery clarification, and see exactly what the transport system recorded.
 
 **[Quick start](#quick-start) · [Architecture](#architecture) · [Evaluation API](#evaluation-api) · [Testing](#testing) · [Deployment](docs/release.md) · [Discovery](docs/discovery.md)**
 

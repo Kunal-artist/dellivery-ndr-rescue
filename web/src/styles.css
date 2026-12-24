@@ -623,6 +623,22 @@ dialog header button {
   flex-wrap: wrap;
   border-top: 1px solid var(--line);
 }
+.reply-mode {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 13px;
+}
+.reply-mode button {
+  background: transparent;
+  border: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  padding: 4px;
+  font-weight: 600;
+}
 .composer input,
 .composer select {
   flex: 1;

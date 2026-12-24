@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, fmt, type Msg } from './data';
+import { api, fmt, ReplyRejected, type Msg } from './data';
 
 type Snapshot<T> = { key: string; data?: T; at?: number; error?: string; slow?: boolean };
 type Versioned = { version?: number };
@@ -97,6 +97,7 @@ type Pending = {
   expected_version: number;
   endpoint: string;
   failed?: string;
+  rejected?: boolean;
 };
 type Queue = { drafts: Record<string, string>; pending?: Pending };
 const empty: Queue = { drafts: {} };
@@ -142,8 +143,23 @@ export function useDelivery<T extends Conversation>(
       }
       const next = await api<T>(endpoint, { text, client_id, expected_version }, token);
       accept(next);
+      if (!next.messages.some((m) => m.client_id === client_id)) {
+        complete(client_id, 'Conversation changed. Message was not saved.');
+        return;
+      }
       complete(client_id);
     } catch (e) {
+      if (e instanceof ReplyRejected) {
+        change((q) =>
+          q.pending?.client_id !== client_id
+            ? q
+            : {
+                ...q,
+                pending: { ...item, failed: e.message, rejected: true },
+              },
+        );
+        return;
+      }
       const message = (e as Error).message;
       complete(
         client_id,
@@ -169,6 +185,10 @@ export function useDelivery<T extends Conversation>(
     retry: () => {
       if (pending?.failed) void dispatch(pending, true);
     },
+    edit: () => {
+      if (pending?.rejected)
+        change((q) => ({ drafts: { ...q.drafts, custom: pending.text, replyMode: 'custom' } }));
+    },
     discard: () => {
       if (pending?.failed) complete(pending.client_id);
     },
@@ -190,8 +210,12 @@ export function DeliveryStatus({ delivery }: { delivery: Delivery }) {
       <small>{item.failed || 'Sending…'}</small>
       {item.failed && (
         <div>
-          {!item.failed.includes('Conversation changed') && (
-            <button onClick={delivery.retry}>Retry</button>
+          {item.rejected ? (
+            <button onClick={delivery.edit}>Edit reply</button>
+          ) : (
+            !item.failed.includes('Conversation changed') && (
+              <button onClick={delivery.retry}>Retry</button>
+            )
           )}
           <button onClick={delivery.discard}>Dismiss</button>
         </div>

@@ -50,8 +50,10 @@ export function Composer({
   templates?: Record<string, string>;
   busy: boolean;
 }) {
-  const text = delivery.draft(action);
-  const setText = (value: string) => delivery.write(action, value);
+  const custom = !!templates && delivery.draft('replyMode') === 'custom';
+  const role = custom ? 'custom' : action;
+  const text = delivery.draft(role);
+  const setText = (value: string) => delivery.write(role, value);
   const stop = text.trim().toUpperCase() === 'STOP' && !templates;
   const disabled = busy || (!!delivery.pending && !stop);
   return (
@@ -61,16 +63,28 @@ export function Composer({
         e.preventDefault();
         if (text.trim() && !disabled) {
           setText('');
-          delivery.send(text.trim(), action, templates?.[text]);
+          delivery.send(text.trim(), role, custom ? undefined : templates?.[text]);
         }
       }}
     >
-      {templates?.[text] && (
+      {templates && (
+        <div className="reply-mode">
+          <span>{custom ? 'Operator reply' : 'Quick replies'}</span>
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => delivery.write('replyMode', custom ? '' : 'custom')}
+          >
+            {custom ? 'Use quick replies' : 'Write a reply'}
+          </button>
+        </div>
+      )}
+      {!custom && templates?.[text] && (
         <div className="preview">
           <b>Customer will see</b> {templates[text]}
         </div>
       )}
-      {templates ? (
+      {templates && !custom ? (
         <select
           aria-label="Approved replies"
           required
@@ -86,11 +100,12 @@ export function Composer({
         </select>
       ) : (
         <input
-          autoFocus={autoFocus}
-          aria-label={hint}
-          placeholder={hint}
+          autoFocus={autoFocus || custom}
+          aria-label={custom ? 'Operator reply' : hint}
+          placeholder={custom ? 'Write to customer…' : hint}
           required
-          maxLength={1500}
+          readOnly={custom && disabled}
+          maxLength={custom ? 400 : 1500}
           value={text}
           onChange={(e) => setText(e.target.value)}
         />

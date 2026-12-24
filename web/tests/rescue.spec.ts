@@ -62,15 +62,26 @@ test('operator and mobile customer share one conversation', async ({ page, conte
   await page.getByLabel('Approved replies').selectOption('checking');
   await page.getByRole('button', { name: 'Send message' }).click();
   await expect(customer.getByText(/checking your delivery/)).toBeVisible();
+  await page.getByRole('button', { name: 'Write a reply' }).click();
+  const operator = page.getByLabel('Operator reply');
+  const note = 'Can you confirm which entrance the courier should use?';
+  await operator.fill(note);
+  await operator.press('Enter');
+  await expect(customer.locator('.bubble').last()).toHaveText('Operator' + note, { timeout: 8000 });
   await page.getByText('Hand back').click();
   await expect(page.getByText('Take over')).toBeVisible();
   await send('Can I pay online instead?');
   if (process.env.SHOTS) await customer.screenshot({ path: process.env.SHOTS + '/chat.png' });
-  await send('yes');
+  await send('ஆம், லிங்க் அனுப்புங்கள்');
   await expect(page.locator('.info')).toContainText('Prepaid requested', { timeout: 8000 });
   await expect(page.locator('.info')).toContainText('1 TMS call');
   await expect(page.locator('.thread')).not.toContainText('Take over');
-  await customer.getByPlaceholder('Request a correction…').fill('Wait, I can pay cash now');
+  const correction = customer.getByPlaceholder('Request a correction…');
+  await correction.fill('Thanks!');
+  await correction.press('Enter');
+  await expect(customer.locator('.bubble').last()).toContainText('Thanks!');
+  await expect(page.locator('.bubble').last()).toContainText('Thanks!', { timeout: 8000 });
+  await correction.fill('Wait, I can pay cash now');
   await customer.getByRole('button', { name: 'Send message' }).click();
   await expect(customer.getByText(/No further change has been made/)).toBeVisible();
   await expect(page.locator('.info')).toContainText('Follow-up after confirmed change', {

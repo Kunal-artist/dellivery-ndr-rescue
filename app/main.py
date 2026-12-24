@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field, ConfigDict
 
 from . import demo, policy, views
 from .gemini import Gemini
+from .operator_reply import UnsafeReply
 from .phone import TrialPhone
 from .simulator import Simulator
 from .store import Store, Stale
@@ -192,6 +193,15 @@ def create_app(live=None):
             status,
         )
 
+    @app.exception_handler(UnsafeReply)
+    async def unsafe_reply(_, exc):
+        return JSONResponse(
+            {
+                "detail": "Keep the reply about delivery. Remove financial terms, promises, links and sensitive details."
+            },
+            422,
+        )
+
     @app.exception_handler(Blocked)
     @app.exception_handler(Stale)
     async def conflict(_, exc):
@@ -332,9 +342,13 @@ def create_app(live=None):
             desk.ownership(
                 cid, action == "claim", resolution=body.text, expected_version=body.expected_version
             )
-        elif action == "reply":
+        elif action in ("reply", "custom"):
             desk.human(
-                cid, body.text, client_id=body.client_id, expected_version=body.expected_version
+                cid,
+                body.text,
+                custom=action == "custom",
+                client_id=body.client_id,
+                expected_version=body.expected_version,
             )
         elif action == "voice" and simulator and voice:
             desk.demo_call(cid, body.expected_version)

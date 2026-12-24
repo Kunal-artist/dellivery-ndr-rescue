@@ -335,3 +335,34 @@ test('a customer can still opt out after a polite closure', async ({ page }) => 
   const detail = await (await page.request.get('/api/ops/' + c.id)).json();
   expect(detail.operations.map((op: { action: string }) => op.action)).toEqual(['opt_out']);
 });
+
+test('operator can edit a rejected reply and the simulator keeps a resolved follow-up', async ({
+  page,
+}) => {
+  const c = await create(page, 'hi');
+  await page.goto('/');
+  await row(page, c.awb).click();
+  const input = page.getByPlaceholder('Reply as customer…');
+  for (const text of ['payment link please', 'हाँ, लिंक भेज दो', 'धन्यवाद']) {
+    await input.fill(text);
+    await input.press('Enter');
+    await expect(page.locator('.bubble').filter({ hasText: text })).toHaveCount(1);
+  }
+  await expect(page.locator('.info')).toContainText('1 TMS call');
+  await input.fill('हाँ?');
+  await input.press('Enter');
+  await expect(page.locator('.info')).toContainText('Follow-up after confirmed change');
+  await page.getByRole('button', { name: 'Take over' }).click();
+  await page.getByRole('button', { name: 'Write a reply' }).click();
+  const reply = page.getByLabel('Operator reply');
+  await reply.fill('I promise a refund');
+  await reply.press('Enter');
+  await expect(page.locator('.failure')).toContainText('financial terms');
+  await expect(page.locator('.bubble').filter({ hasText: 'refund' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Edit reply' }).click();
+  await expect(reply).toHaveValue('I promise a refund');
+  await reply.fill('क्या आपको डिलीवरी में मदद चाहिए?');
+  await reply.press('Enter');
+  await expect(page.locator('.bubble').last()).toContainText('मदद चाहिए');
+  await expect(page.locator('.info')).toContainText('1 TMS call');
+});

@@ -114,6 +114,8 @@ export const needsOps = (i: Item) =>
 export const closed = (status: string) =>
   ['resolved', 'stopped', 'stopping', 'closed'].includes(status);
 
+export class ReplyRejected extends Error {}
+
 export async function api<T>(
   url: string,
   body?: object,
@@ -137,6 +139,8 @@ export async function api<T>(
   if (result.status === 401 && url.startsWith('ops')) throw Error('login');
   if (result.status === 409)
     throw Error('Conversation changed. Review the latest messages before sending again.');
+  if (result.status === 422 && url.endsWith('/custom'))
+    throw new ReplyRejected((await result.json()).detail);
   if (!result.ok)
     throw Error((await result.json().catch(() => null))?.detail || 'Service unavailable');
   const data = await result.json();
