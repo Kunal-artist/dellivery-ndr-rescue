@@ -1,99 +1,104 @@
 # Dellivery NDR Rescue
 
-A five-day pilot to help customers fix failed COD deliveries in English, Hinglish, Hindi and Tamil, with a verifiable instruction for the courier and a human desk for exceptions.
+Recover a failed cash-on-delivery shipment through a multilingual chat. The customer can choose another delivery window, correct an address, switch to prepaid or confirm a return. An operator can step in and see exactly what the transport system recorded.
 
-**Current status** — Local pilot with chat, an ops desk, persistence, a scheduler and optional Gemini interpretation. Both evaluator routes have been exercised locally against the [hosted sandbox](https://d2fx6o52qv8n2b.cloudfront.net/). [Live verification](docs/tms-contract.md) covers five outcomes and a lost booking response. Public deployment is pending.
+**[Quick start](#quick-start) · [Architecture](#architecture) · [Evaluation API](#evaluation-api) · [Testing](#testing) · [Deployment](docs/release.md) · [Discovery](docs/discovery.md)**
 
-**[Bonus demo](docs/bonus.md)** — Open Activity for trends and status drill-down. In the simulator choose New case → any issue → Demo voice call → View customer call before sending a reply. The browser plays offline prompts in four languages. The optional one-device phone trial is disabled by default.
+![The simulator showing the case inbox, customer chat and shipment history side by side](docs/images/desk.png)
 
-## Run locally
+*Operator desk with synthetic shipments. The pilot runs locally without paid services. Public deployment is pending.*
 
-Use Python 3.11 and Node 24. From the root in PowerShell, run the following commands.
+## Try a recovery
+
+1. Choose **New case** and select **Cash unavailable**. Open the customer view using the link beside **Take over**.
+2. Send **UPI link bhej do**. Check the proposed payment change in the conversation. The shipment should still be unchanged.
+3. Reply **Haan**. Inspect the shipment timeline for the verified prepaid update. The simulator never charges a card or sends a payment link.
+4. In a fresh case, propose a retry, change the time, then send **STOP**. A later “yes” cannot approve the old proposal. Check the timeline for the opt-out.
+
+The chat follows English, Hinglish, Hindi and Tamil. **Activity** shows outcomes and resolution times. A rescue counts a verified recovery instruction. Actual delivery success and RTO reduction need subsequent shipment events.
+
+## Quick start
+
+Install **Python 3.11** and **Node.js 24** with npm. From the repository root in PowerShell, run the following.
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements-dev.txt
 npm.cmd --prefix web ci
 npm.cmd --prefix web run build
-.\.venv\Scripts\python.exe -m uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8062 --no-access-log
+python -m uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8062 --no-access-log
 ```
 
-Open [the desk](http://127.0.0.1:8062/). No account or model key is needed for loopback simulation. Synthetic cases, a local encryption key and the SQLite databases live in the ignored `.local/` directory. Use a fresh `RESCUE_HOME` for a new demo.
+On macOS or Linux, activate with `source .venv/bin/activate` and use `npm` in place of `npm.cmd`. Open the [operator desk](http://127.0.0.1:8062/) or check [service health](http://127.0.0.1:8062/healthz). A fresh checkout starts with a simulated transport system and stores local state under `.local/`.
 
-### Enable Gemini
+### Optional integrations
 
-1. If the repository root has no `.env` file, copy `.env.example` to `.env`. Enter your key after `GEMINI_API_KEY=` in `.env`. Keep it out of Git, screenshots and the frontend. The default model is `gemini-3.1-flash-lite`.
-2. Restart with `.\.venv\Scripts\python.exe -m uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8062 --no-access-log --env-file .env`. The [health endpoint](http://127.0.0.1:8062/healthz) reports whether the key was loaded. It makes no billable request.
-3. Start an unreachable-customer case. Ask “How much do I owe the rider?” and then “Could the rider swing by tomorrow after work?” Both now work locally. Sunday requests need a different date. To exercise optional Gemini routing, try “What balance is still due to the rider?” and check **Gemini interpretation** in the timeline.
+Copy [`.env.example`](.env.example) to `.env` only if no local file exists. Append `--env-file .env` to the startup command. Keep credentials server-side.
 
-The server caps model attempts at 20 per rolling 24 hours per data directory, shared by the desk and evaluator. Use `GEMINI_DAILY_LIMIT` to lower the cap. Local rules continue working after the limit is reached.
+| Setting | Effect |
+| --- | --- |
+| `GEMINI_API_KEY` | Enables optional interpretation of ambiguous turns. The default ceiling is 20 attempts per rolling 24 hours per data directory. |
+| `TMS_API_KEY` | Replaces the simulated desk with a polling tenant. Authorized customer outcomes can now write to that tenant. |
+| `ENABLE_EVAL=true` | Enables the two judge routes. Each conversation uses the supplied sandbox key independently of the desk. |
+| `DATA_KEY`, `OPS_TOKEN` | Hosted services require a stable Fernet key and a separate, random operator token. See the [runbook](docs/runbook.md). |
+| `BRAND_POLICIES` | Controls supported languages, tone and permitted actions [per brand](docs/runbook.md#brand-settings). |
 
-Gemini receives selected delivery words and limited state for uncertain messages through [structured output](https://ai.google.dev/api/generate-content). The server validates its intent, day, slot and language. It supplies amounts from the shipment, renders reviewed replies locally and requires explicit consent. Address collection, identifiers, STOP and confirmations stay local. An unavailable key, timeout, quota limit or malformed response leaves the local workflow available. See [operating limits and privacy](docs/runbook.md#gemini).
+## Architecture
 
-### Try a delivery
-
-1. Select **New case** and choose **Cash unavailable**. The chat opens immediately. Type in English, Hinglish, Hindi or Tamil and the agent follows the customer's language. The simulated greeting starts in English. Click the external-link icon beside **Take over** for the customer's view. The link grants access to one chat for 24 hours. Keep it private.
-2. Enter “UPI link bhej do” and check that the desk shows a proposal. Confirm with “Haan”. Look for the verified prepaid action in the timeline. The simulator never charges a customer or sends an actual payment link.
-3. Start an address case. Try “Flat 12, Garden Road, near Library, pin 999999” followed by “560001”. Confirm the corrected details. The simulator uses test PINs. Geographic serviceability requires the live TMS.
-4. Take over another chat, pick a localized approved reply and hand it back. Only the human can reply during takeover. Handback discards pending proposals. Send STOP to observe suppression.
-
-## How it works
-
-An HTTPX adapter polls a configured tenant and shares its rolling rate budget with interactive reads, checks and writes. A FastAPI service routes events through the same workflow used by the chat and the two evaluator hooks. Local multilingual parsing and a small character n-gram nearest-example classifier propose actions. Only explicit confirmation can authorize a business change. A Fernet-encrypted SQLite journal stores the request identity before dispatch. Retries reuse the original key. A background worker handles one reminder, optional voice outreach, handoff and unfinished writes. The React desk refreshes every three seconds.
-
-The ops console runs on the simulator when `TMS_API_KEY` is absent. With that key set it shows only that tenant. Setting `ENABLE_EVAL=true` independently enables the exact [evaluation contract](docs/pilot-design.md#fixed-evaluator-interface). Those hooks use the request's TMS key and the configured live origin, even when the desk displays synthetic data.
-
-## Stakeholder checks
-
-- [Review the regression results](docs/stakeholder-checks.md) for multilingual withdrawal, unavailable times, unit corrections and cross-city requests.
-- [Configure a brand](docs/runbook.md#brand-settings) with approved actions, languages and greeting tone. Defaults preserve the standard pilot.
-- The evaluator is opt-in. Set `ENABLE_EVAL=true` in the ignored local `.env` and include `--env-file .env` in the startup command to test judge requests on loopback. Keep the flag off outside controlled demonstrations and judging.
-
-## Verification
-
-The [local stress results](docs/evaluation.md#local-stress-tests-on-22-december-2026) cover consent, privacy and clean installs. The [second audit](docs/second-audit.md) maps the seven scoring areas to checks and remaining release work. The local [CI workflow](.github/workflows/verify.yml) runs the synthetic suite and checks a judge container with disposable credentials. The private pilot pack stays outside CI.
-
-With the project virtual environment activated and the frontend built, run the following commands. The integration replay skips automatically if the pilot pack is absent. Chrome is used for the browser test on Windows.
-
-```powershell
-python -m pytest -q
-python -m pytest -q tests/test_field_conversations.py tests/test_mixed_turns.py
-python scripts/evaluate.py --suite pilot --min-pct 100
-python scripts/evaluate.py --suite challenge --min-pct 100
-ruff check app scripts tests
-$env:CHROME_CHANNEL='chrome'
-npm.cmd --prefix web run test:e2e
+```mermaid
+flowchart LR
+    TMS[Transport system] -->|Poll open NDRs| W[FastAPI workflow]
+    Judge[Evaluation API] --> W
+    W <-->|Propose and confirm| Chat[Customer web chat]
+    W <-->|Ambiguous turns only| Model[Optional Gemini]
+    W <-->|Cases and pending writes| DB[(SQLite journal)]
+    W -->|Idempotent write and verification| TMS
+    Ops[React operator desk] <-->|Timeline and takeover| W
 ```
 
-### Reproduce from committed source
+- **Conversation control** · The [dialogue engine](app/dialogue.py) checks intent, dates, serviceability, policy and consent. Gemini receives a restricted projection and returns structured hints. The application owns replies and write authorization.
+- **Delivery reliability** · The [TMS client](app/tms.py) handles pagination, per-key rate limits, backoff and response loss. The [workflow](app/workflow.py) journals operations before dispatch and reuses the same idempotency key on retry.
+- **Human review** · Disputed payments, conflicting addresses and unsupported requests go to ops. Takeover pauses automation. A single reminder and optional [voice follow-up](docs/bonus.md) handle silence.
+- **Privacy** · Case payloads are encrypted at rest. Address collection stays local. Customer links grant access to one chat for 24 hours. Treat links as confidential.
 
-Use CPython 3.11, Git, Node 24 and npm. The following command extracts the current commit into a temporary directory, creates a virtual environment, checks the runtime and test dependency sets, installs the locked web dependencies and builds the frontend. It runs lint, the Python tests and the challenge suite. Add `--browser` for the isolated browser suite on port 8096.
+## Evaluation API
 
-```powershell
-$env:CHROME_CHANNEL='chrome'
-python scripts/clean_check.py --browser
-```
+Enable only for controlled judging. These endpoints accept a real sandbox credential even when the desk displays synthetic cases. Send JSON to the following paths.
 
-This exercises the **committed** application. Local edits, the pilot archive, Gemini and the hosted TMS are excluded. The full pilot replay runs separately in the project checkout. Dependency downloads may require internet access. Supply `--wheels <directory>` for local Python wheels. The CI job builds and probes the Linux container separately.
+| Method and path | Request | Response |
+| --- | --- | --- |
+| `POST /api/eval/conversations` | `{"awb":"<shipment>","tms_api_key":"<sandbox key>"}` | `{"conversation_id":"<id>","messages":[{"text":"…"}]}` |
+| `POST /api/eval/conversations/{id}/messages` | `{"text":"kal shaam ko aana"}` | `{"messages":[{"text":"…"}]}` |
 
-The [desk regression guide](docs/desk-checks.md) explains message retries, reporting assumptions and the optional two-browser test with 2,000 synthetic shipments.
+The second request waits for the turn and any required write-back. Replies may be empty after closure or opt-out. See the [sandbox contract](docs/tms-contract.md) for limits and verification evidence.
 
-The [evaluation report](docs/evaluation.md) covers local regression and simulated write effects. See the [hosted TMS tests](docs/tms-contract.md) and [deployment and incident runbook](docs/runbook.md) before hosting.
+## Testing
 
-## Project docs
-
-- [Submission plan](docs/submission-plan.md) prioritizes the remaining desk, chat, measurement and deployment work.
-- [Discovery note](docs/discovery.md) covers users, workflow, scope and four-week success measures.
-- [Pilot evidence](docs/pilot-research.md) profiles all 2,000 NDRs and 300 labeled conversations and identifies gaps to test.
-- [System design](docs/pilot-design.md) defines the evaluator contract, operator experience, failure handling and cost model.
-- [Five-day implementation plan](docs/superpowers/plans/2026-12-21-ndr-rescue.md) lists daily deliverables and release tests.
-
-## Reproduce the pilot profile
-
-Download `dellivery_pack_v1.zip` from the [competition release](https://github.com/neeraj0786/aiopen-r2-datasets/releases/tag/dellivery-v1) into the ignored `.local/` directory. With Python 3.11, run from the repository root.
+Run these commands in the activated environment after building the frontend.
 
 ```sh
-python scripts/profile_pilot.py
+ruff check app scripts tests
+ruff format --line-length 100 --check app scripts tests
+python -m pytest -q
+python scripts/evaluate.py --suite challenge --min-pct 100
+python -m scripts.blind_replay
+python -m scripts.blind_replay --recorded
 ```
 
-The script verifies the archive digest and prints aggregate JSON. It requires no GitHub login, TMS key or Python packages. Keep archives, extracted data, secrets and raw transcripts out of Git.
+For browser tests, run `npx playwright install chromium` from `web/`, then `npm run test:e2e` there. On Windows with Chrome installed, set `$env:CHROME_CHANNEL='chrome'` instead of installing Chromium.
+
+| Evidence | What it checks |
+| --- | --- |
+| [Pilot replay](docs/evaluation.md) | 300 labeled conversations with 130 distinct sequences. Download the [original ZIP](https://github.com/neeraj0786/aiopen-r2-datasets/releases/download/dellivery-v1/dellivery_pack_v1.zip) to `.local/dellivery_pack_v1.zip` and run `python scripts/evaluate.py --suite pilot --min-pct 100`. The loader checks SHA-256. |
+| [Challenge scenarios](tests/challenge.jsonl) | 40 additional conversations covering changes of mind, escalation and unsafe requests. |
+| [Stress report](docs/december-stress.md) | 119 synthetic conversations with lost write acknowledgements, repeated approvals and 20 recorded provider outcomes. |
+| [Browser checks](docs/desk-checks.md) | Mobile chat, human takeover, inbox refresh, voice controls and reporting. |
+
+Repeated input variations run as labeled subtests. A fresh checkout skips the pilot integration replay until the archive is present. The remaining suites need no Gemini quota, phone call or live TMS tenant.
+
+## Delivery and operating limits
+
+[GitHub Actions](.github/workflows/verify.yml) checks repository history, dependencies, formatting, application behavior, browser flows and the Docker image. A push to `main` also runs the verified pilot pack. Deployment requires explicit configuration. See the [release guide](docs/release.md) for the CI gates, hosting choices and rollback.
+
+This pilot uses one application process and a persistent writable volume. Restarting with ephemeral storage can lose opt-outs, quota reservations and unfinished work. The customer channel is a WhatsApp-style web chat. Carrier calls require a separately configured trial. Review [operator access, retention and incident handling](docs/runbook.md) before handling real customer data.

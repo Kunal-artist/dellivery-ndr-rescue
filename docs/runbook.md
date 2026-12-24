@@ -2,7 +2,7 @@
 
 ## Release gates
 
-The [sandbox contract](tms-contract.md) has been exercised from the local service. Before judging, obtain an HTTPS deployment with persistent storage and repeat end-to-end checks on that deployment. Keep Git local until the submission repository is supplied.
+The [sandbox contract](tms-contract.md) has been exercised from the local service. Before judging, obtain an HTTPS deployment with persistent storage and repeat end-to-end checks on that deployment. Use the [release guide](release.md) to configure CI, a single deployment path and rollback.
 
 1. Build the repository-root Dockerfile using one application process. Railway configuration is in `railway.toml`. Mount a persistent volume at `/data`, use one replica and avoid overlapping workers during releases. The volume contains case history, opt-out records and the request budget. Confirm free credit, sleep policy and available storage in the account before deploying. The [Railway plan limits](https://docs.railway.com/pricing/plans) list a 0.5 GB free volume. Monitor its use. [Render Free](https://render.com/docs/free) discards local SQLite storage on restart and cannot attach a persistent disk. This build requires persistent storage.
 2. Generate a Fernet key using `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` in a trusted terminal. Save it as the service secret `DATA_KEY`. Use a separate long random `OPS_TOKEN` for operator login. Preserve both outside Git. Set `RESCUE_HOME=/data`. Keep request logging disabled in Uvicorn, the platform and error-reporting tools. Protect the storage key separately from backups.

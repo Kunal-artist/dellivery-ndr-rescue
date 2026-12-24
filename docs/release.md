@@ -1,0 +1,55 @@
+# Release guide
+
+The repository contains a [GitHub Actions workflow](../.github/workflows/verify.yml). It has no deployment destination by default. Use one delivery path per environment to avoid starting two releases for one commit.
+
+## Before making the repository public
+
+Run the following in the activated development environment with Git, [Gitleaks 8.30.1](https://github.com/gitleaks/gitleaks/releases/tag/v8.30.1) and [Actionlint 1.7.12](https://github.com/rhysd/actionlint/releases/tag/v1.7.12) on PATH.
+
+```sh
+git status --short --branch
+python scripts/check_public.py
+gitleaks git --redact=100 --log-opts="--all --full-history" .
+actionlint
+python scripts/clean_check.py
+```
+
+The path check covers the index and historical filenames, including removed files. Gitleaks scans committed data. Run both again after the last commit. If a real secret is found, stop publication, revoke it and review the history before pushing. Removing the latest copy leaves older commits intact. Keep local env files, database backups, logs, real customer exports, chat links and the pilot ZIP outside Git.
+
+## Required checks
+
+Apply branch protection to `main` after the workflow first runs. Require the following three checks. Keep the deployment job optional.
+
+| Check | Failure conditions |
+| --- | --- |
+| History and dependency audit | Secret or forbidden path in fetched history, invalid workflow, known Python advisory, high or critical npm advisory |
+| Application and browser tests | Invalid dependencies, lint or formatting error, failed build, regression, challenge mismatch, or browser failure |
+| Container and judge contract | Image build failure, privileged runtime, unwritable storage, public desk, missing assets or broken evaluator routes |
+
+Pushes to `main` also fetch the public pilot release and validate its SHA-256 before replay. Pull requests use synthetic scenarios. The workflow has read-only contents permission. Actions are pinned to commit IDs. Scanner downloads are checked against pinned digests. Review upstream updates and digests together. No Gemini, Twilio, TMS or operator credentials belong in CI.
+
+## Host setup
+
+Use the root Dockerfile with one process and one replica. Mount a persistent volume at `/data` and confirm the application UID and GID `10001:10001` can create and reopen SQLite files there. The image sets `RESCUE_HOSTED=true`. Keep it enabled. Configure the independent `DATA_KEY` and `OPS_TOKEN` secrets in the host as described in the [runbook](runbook.md#release-gates). Preserve the encryption key across releases. Leave `TMS_API_KEY` blank for the simulator and set `ENABLE_EVAL=true` only during a controlled judge run.
+
+**Railway with a volume** is the first option to evaluate for this SQLite build. Check plan eligibility and the available credit in the account. Connect the repository to a service using [railway.toml](../railway.toml), choose `main`, and enable [Wait for CI](https://docs.railway.com/deployments/github-autodeploys) before enabling automatic releases. Leave `DEPLOY_TARGET` unset. Railway waits for GitHub workflows, so a step in the same workflow must not wait for Railway. Its health gate uses `/healthz`. Run the post-release checks below separately. Check [volume permissions](https://docs.railway.com/volumes) before deployment. A root-owned volume that is unwritable by the service blocks this setup. Provision a writable data directory before enabling traffic.
+
+**Render with a persistent disk** supports the optional explicit delivery job. [Render Free](https://render.com/docs/free) discards local state on restart and cannot attach a disk. Reserve it for disposable demonstrations.
+
+1. Link a Docker web service to `main`, attach the disk and disable Render's own automatic deploys. Configure the same host secrets and health path.
+2. Create a GitHub environment named `production`. Restrict deployment to `main` and use required reviewers if available.
+3. In that environment, set secret `RENDER_DEPLOY_HOOK_URL` to the original [Render deploy hook](https://render.com/docs/deploy-hooks) and variable `RESCUE_URL` to the public HTTPS origin without a path. Set `EXPECT_EVAL` to `true` only when the host enables the judge hooks. It defaults to `false`.
+4. Set the **repository variable** `DEPLOY_TARGET` to `render` last. The next successful push to `main` can deploy. Remove this variable to disable delivery.
+
+The job checks the current branch head, requests the exact tested commit once, waits for [RENDER_GIT_COMMIT](https://render.com/docs/environment-variables) on the service and verifies workers, UI assets, access controls and both evaluator routes. A lost deploy response requires an operator to inspect provider status before retrying. A failed post-deploy check flags the run. It does not roll back the service automatically.
+
+## Post-release checks and rollback
+
+1. Set `RESCUE_URL` locally to the trusted HTTPS origin. Run `python scripts/smoke.py --protected` for a normal release or `python scripts/smoke.py --judge` for a judge release. Neither command creates a conversation. Confirm the health revision matches the published commit.
+2. Use a disposable tenant to confirm a booking and opt out a separate test contact. Restart the service and verify the same records, opt-out and single booking survive. Check the TMS timeline before repeating an uncertain request.
+3. Confirm the service wakes within the judge timeout. If it sleeps, reminders and pending requests wait until it is awake.
+4. For a failed release, pause delivery, preserve the volume and encryption key, and use the host to redeploy the last verified compatible commit. Recheck health and the pending-operation timeline before restoring traffic. Follow the [incident runbook](runbook.md) for ambiguous writes.
+
+## Local audit scope
+
+The pre-publication review covered tracked files and Git history, local secret matches, pinned dependencies, access controls, hosted startup, simulated write recovery, the frontend build, Playwright and offline deployment tests. The local machine had no Docker runtime. A successful hosted workflow, real volume restart, provider permissions and a public HTTPS smoke run remain release gates. The pilot uses a shared operator token. Real customer rollout also needs individual operator access, retention controls, and an external logging review.
