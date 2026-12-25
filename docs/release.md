@@ -43,6 +43,12 @@ Use the root Dockerfile with one process and one replica. Mount a persistent vol
 
 The job checks the current branch head, requests the exact tested commit once, waits for [RENDER_GIT_COMMIT](https://render.com/docs/environment-variables) on the service and verifies workers, UI assets, access controls and both evaluator routes. A lost deploy response requires an operator to inspect provider status before retrying. A failed post-deploy check flags the run. It does not roll back the service automatically.
 
+## Competition availability through January 31, 2027
+
+Keep the submitted root URL, repository and persistent volume in place. Review [Railway usage](https://railway.com/workspace/usage) before the trial ends. Trial credits expire on the time limit even with money remaining. [Railway’s Free plan guide](https://docs.railway.com/pricing/free-plan) describes selecting Free and redeploying when the trial ends. Check plan eligibility and service status in the workspace. Preserve the service, domain, volume and secret values. A plan change or redeploy clears disposable guest sessions.
+
+Set `RESCUE_URL` to the submitted HTTPS origin. Run `python scripts/smoke.py --judge --demo` to check the health, assets, access boundaries, evaluation routes and isolated demo. This creates and immediately revokes a synthetic session. It needs no secret, external shipment or Gemini request. Verify a cold start in a private window after a plan change. An availability check cannot guarantee future uptime.
+
 ## Post-release checks and rollback
 
 1. Set `RESCUE_URL` locally to the trusted HTTPS origin. Run `python scripts/smoke.py --protected` for a normal release or `python scripts/smoke.py --judge` for a judge release. Neither command creates a conversation. Confirm the health revision matches the published commit.
@@ -52,4 +58,4 @@ The job checks the current branch head, requests the exact tested commit once, w
 
 ## Local audit scope
 
-The pre-publication review covered tracked files and Git history, local secret matches, pinned dependencies, access controls, hosted startup, simulated write recovery, the frontend build, Playwright and offline deployment tests. The local machine had no Docker runtime. A successful hosted workflow, real volume restart, provider permissions and a public HTTPS smoke run remain release gates. The pilot uses a shared operator token. Real customer rollout also needs individual operator access, retention controls, and an external logging review.
+The pre-publication review covered tracked files and Git history, local secret matches, pinned dependencies, access controls, hosted startup, simulated write recovery, the frontend build, Playwright and offline deployment tests. The local machine had no Docker runtime. The [delivery workflow](../.github/workflows/verify.yml) checks a disposable volume and the judge contract. Follow the post-release checks above on the actual host. The pilot uses a shared operator token. Real customer rollout also needs individual operator access, retention controls, and an external logging review.

@@ -2,11 +2,22 @@
 
 Recover a failed cash-on-delivery shipment through a multilingual chat. The customer can choose another delivery window, correct an address, switch to prepaid or confirm a return. An operator can take over, send a quick reply or write a delivery clarification, and see exactly what the transport system recorded.
 
-**[Quick start](#quick-start) · [Architecture](#architecture) · [Evaluation API](#evaluation-api) · [Testing](#testing) · [Deployment](docs/release.md) · [Discovery](docs/discovery.md)**
+**[Open live demo](https://dellivery-ndr-rescue-production-d0a8cca5.up.railway.app/) · [Quick start](#quick-start) · [Architecture](ARCHITECTURE.md) · [Evaluation API](#evaluation-api) · [Testing](#testing) · [Deployment](docs/release.md) · [Discovery](docs/discovery.md)**
 
 ![The simulator showing the case inbox, customer chat and shipment history side by side](docs/images/desk.png)
 
-*Operator desk with synthetic shipments. The pilot runs locally without paid services. Public deployment is pending.*
+## Test logins
+
+**[Open the rescue inbox](https://dellivery-ndr-rescue-production-d0a8cca5.up.railway.app/)** in an incognito window. No sign-in, password or setup is required. The desk starts with 16 synthetic cases. Use the circular arrow at the top right and choose **Restart demo** to discard your changes and invalidate your chat links. Use fictional details only.
+
+| Who | How to access |
+| --- | --- |
+| Reviewer | Open the live demo. Use **New case** to try the customer and operator sides. An independent browser session gets a separate workspace. |
+| Customer | Select **Open customer chat** beside **Take over**. This private link opens one conversation. |
+| Automated judge | Use the [two evaluation endpoints](#evaluation-api) with an AWB and your own sandbox key. No desk login is needed. |
+| Authorized operator | The deployment owner can use `/operator` with the server-configured `OPS_TOKEN`. The public demo has the same simulator controls. |
+
+Refresh keeps the demo in the current tab. It expires after 30 minutes without requests, two hours in total, or a service restart. While the page is open, polling counts as activity.
 
 ## Try a recovery
 
@@ -16,6 +27,17 @@ Recover a failed cash-on-delivery shipment through a multilingual chat. The cust
 4. In a fresh case, propose a retry, change the time, then send **STOP**. A later “yes” cannot approve the old proposal. Check the timeline for the opt-out.
 
 The chat follows English, Hinglish, Hindi and Tamil. **Activity** shows outcomes and resolution times. A rescue counts a verified recovery instruction. Actual delivery success and RTO reduction need subsequent shipment events.
+
+## Feature status
+
+| Capability | Available today | Boundary |
+| --- | --- | --- |
+| NDR intake and write-back | Paginated polling, retry, backoff and a durable operation journal for the sandbox | The public demo uses a private simulator. Evaluation requests go to the hosted TMS. |
+| Conversation | English, Hinglish, Hindi and Tamil, corrections, confirmations, STOP and escalation | Browser chat with reviewed replies. No WhatsApp account required. |
+| Recovery | Retry slot, address and landmark, prepaid request, return and opt-out | A prepaid request records link issuance. It cannot prove payment. |
+| Operations | Search, filters, timeline, manual replies, reporting and editable cost assumptions | A disputed completed instruction goes to dispatch for verification. |
+| Coverage and voice | PIN checks, one reminder and multilingual in-browser voice with keypad | Demo PINs are fixtures. A [Twilio trial](docs/bonus.md) needs separate consent and setup. No carrier call is made by the demo. |
+| Brand settings | Per-brand tone, language and action restrictions on configured desks and evaluator | Guest sessions use the standard policy and local language processing. |
 
 ## Quick start
 
@@ -40,11 +62,16 @@ Copy [`.env.example`](.env.example) to `.env` only if no local file exists. Appe
 | --- | --- |
 | `GEMINI_API_KEY` | Enables optional interpretation of ambiguous turns. The default ceiling is 20 attempts per rolling 24 hours per data directory. |
 | `TMS_API_KEY` | Replaces the simulated desk with a polling tenant. Authorized customer outcomes can now write to that tenant. |
+| `PUBLIC_DEMO` | Defaults to the evaluation flag. Requires an operator token and a simulated desk. Set `false` to require login on the root page. |
 | `ENABLE_EVAL=true` | Enables the two judge routes. Each conversation uses the supplied sandbox key independently of the desk. |
 | `DATA_KEY`, `OPS_TOKEN` | Hosted services require a stable Fernet key and a separate, random operator token. See the [runbook](docs/runbook.md). |
 | `BRAND_POLICIES` | Controls supported languages, tone and permitted actions [per brand](docs/runbook.md#brand-settings). |
 
+To reproduce public access locally, set `PUBLIC_DEMO=true` with a private, random `OPS_TOKEN` of at least 16 characters. Leave `TMS_API_KEY` blank. The default loopback setup without a token is a single local desk.
+
 ## Architecture
+
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the data model, failure handling, session boundaries and trade-offs.
 
 ```mermaid
 flowchart LR
@@ -60,7 +87,7 @@ flowchart LR
 - **Conversation control** · The [dialogue engine](app/dialogue.py) checks intent, dates, serviceability, policy and consent. Gemini receives a restricted projection and returns structured hints. The application owns replies and write authorization.
 - **Delivery reliability** · The [TMS client](app/tms.py) handles pagination, per-key rate limits, backoff and response loss. The [workflow](app/workflow.py) journals operations before dispatch and reuses the same idempotency key on retry.
 - **Human review** · Disputed payments, conflicting addresses and unsupported requests go to ops. Takeover pauses automation. A single reminder and optional [voice follow-up](docs/bonus.md) handle silence.
-- **Privacy** · Case payloads are encrypted at rest. Address collection stays local. Customer links grant access to one chat for 24 hours. Treat links as confidential.
+- **Privacy** · Case payloads are encrypted at rest. Address collection stays local. Customer links grant access to one chat for up to 24 hours. Expiring a demo invalidates its links sooner. Treat links as confidential.
 
 ## Evaluation API
 
@@ -86,7 +113,7 @@ python -m scripts.blind_replay
 python -m scripts.blind_replay --recorded
 ```
 
-For browser tests, run `npx playwright install chromium` from `web/`, then `npm run test:e2e` there. On Windows with Chrome installed, set `$env:CHROME_CHANNEL='chrome'` instead of installing Chromium.
+For browser tests, run `npx playwright install chromium` from `web/`, then `npm run test:e2e` there. Run `npm run test:e2e -- --config guest.config.ts` from the same directory for the two-browser incognito test. On Windows with Chrome installed, set `$env:CHROME_CHANNEL='chrome'` instead of installing Chromium.
 
 | Evidence | What it checks |
 | --- | --- |
@@ -97,8 +124,18 @@ For browser tests, run `npx playwright install chromium` from `web/`, then `npm 
 
 Repeated input variations run as labeled subtests. A fresh checkout skips the pilot integration replay until the archive is present. The remaining suites need no Gemini quota, phone call or live TMS tenant.
 
+## AI usage log
+
+| Period | Tool and task | Verification |
+| --- | --- | --- |
+| Dec 21–22, 2026 | Codex assisted with scoping, Python and React implementation, local dialogue rules and integration tests. Gemini was used for optional structured intent hints. | Checked sandbox receipts, replayed labeled conversations and exercised dropped responses. |
+| Dec 23 | Codex helped construct synthetic stress cases and diagnose failures. The [Gemini experiment](docs/december-stress.md) used 20 live probes. | Recorded hints are replayable offline. Cases targeted corrections, ambiguity and unsafe instructions. |
+| Dec 24–25 | Codex helped fix multilingual approvals and operator handoff, implement disposable demo desks, update documentation and run release checks. | Tested separate browser sessions, consent, opt-out, deployment protections and TMS timelines. |
+
+At runtime, Gemini is optional. The public demo never calls it. On configured desks the classifier receives a restricted, masked vocabulary. Application code decides whether to ask for consent and whether to write. See the [privacy and quota controls](docs/runbook.md#gemini).
+
 ## Delivery and operating limits
 
-[GitHub Actions](.github/workflows/verify.yml) checks repository history, dependencies, formatting, application behavior, browser flows and the Docker image. A push to `main` also checks the pilot archive. If the organizer’s link returns 404, CI reports the missing replay and blocks configured releases. Deployment requires explicit configuration. See the [release guide](docs/release.md) for the CI gates, hosting choices and rollback.
+[GitHub Actions](.github/workflows/verify.yml) checks repository history, dependencies, formatting, application behavior, browser flows and the Docker image. A push to `main` also checks the pilot archive. If the organizer’s link returns 404, CI reports the missing replay and blocks configured releases. Railway watches the main branch and waits for CI. The separate Render deployment job is optional. See the [release guide](docs/release.md) for the CI gates, hosting choices and rollback.
 
 This pilot uses one application process and a persistent writable volume. Restarting with ephemeral storage can lose opt-outs, quota reservations and unfinished work. The customer channel is a WhatsApp-style web chat. Carrier calls require a separately configured trial. Review [operator access, retention and incident handling](docs/runbook.md) before handling real customer data.

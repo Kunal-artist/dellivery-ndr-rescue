@@ -78,6 +78,26 @@ def exercise(http, awb, key):
     )
 
 
+def check_demo(http):
+    """Exercise a disposable workspace and revoke it, leaving the operator desk untouched."""
+    started = http.post("/api/demo", json={})
+    require(started.status_code == 200, "Demo bootstrap failed or rate limited")
+    token = started.json().get("token")
+    require(isinstance(token, str) and token.startswith("demo."), "Public demo disabled")
+    headers = {"Authorization": "Bearer " + token}
+    try:
+        inbox = http.get("/api/ops", headers=headers)
+        require(inbox.status_code == 200, "Demo inbox unavailable")
+        data = inbox.json()
+        require(
+            data.get("demo") is True and len(data.get("cases", [])) == 16, "Unexpected demo data"
+        )
+    finally:
+        result = http.delete("/api/demo", headers=headers)
+        require(result.status_code == 204, "Demo revocation failed")
+    require(http.get("/api/ops", headers=headers).status_code == 401, "Expired desk accepted")
+
+
 def main():
     args = argparse.ArgumentParser(description=__doc__)
     args.add_argument(
@@ -87,6 +107,7 @@ def main():
         "--live", action="store_true", help="Send one neutral message with a disposable key"
     )
     args.add_argument("--protected", action="store_true", help="Check UI and disabled evaluator")
+    args.add_argument("--demo", action="store_true", help="Open and revoke a disposable demo")
     options = args.parse_args()
     if options.protected and (options.live or options.judge):
         args.error("--protected requires disabled evaluator routes")
@@ -109,6 +130,9 @@ def main():
             base_url=url, timeout=70, trust_env=False, follow_redirects=False
         ) as http:
             probe(http, options.judge, protected=options.protected)
+            if options.demo:
+                check_demo(http)
+                print("Public demo loaded and revoked.")
             if options.live:
                 exercise(http, os.getenv("SMOKE_AWB"), os.getenv("SMOKE_KEY"))
                 print("Both hooks replied. Write verification is separate.")

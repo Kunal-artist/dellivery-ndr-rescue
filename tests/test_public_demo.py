@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from app.main import create_app
 from app.simulator import Simulator
 from app.tms import Tms
+from scripts.smoke import check_demo
 
 
 def auth(token):
@@ -39,6 +40,7 @@ def session(client):
 
 def test_demo_has_its_own_desk_customer_and_history(guest_app):
     client = guest_app
+    check_demo(client)
     one, two = session(client), session(client)
     staff = auth("private-operator-for-test")
     assert one != two and client.get("/api/ops").status_code == 401
