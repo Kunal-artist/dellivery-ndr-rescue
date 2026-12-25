@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field, ConfigDict
 
 from . import demo, policy, views
 from .gemini import Gemini
+from .guests import Desk, GuestPool
 from .operator_reply import UnsafeReply
 from .phone import TrialPhone
 from .simulator import Simulator
@@ -118,7 +119,9 @@ def create_app(live=None):
             policies=policies,
             voice_key=key if voice else None,
         )
-    tenant = desk.tenant(key)
+    private = Desk(desk, simulator, key, voice)
+    public = os.getenv("PUBLIC_DEMO", str(enabled)).lower() == "true"
+    guests = GuestPool(voice) if simulator and token and public else None
     stop = Event()
     failures = set()
     inbox_epoch = secrets.token_hex(12)
@@ -136,9 +139,11 @@ def create_app(live=None):
     @asynccontextmanager
     async def lifespan(app):
         jobs = [("timers", desk.tick, 15)]
+        if guests:
+            jobs.append(("demo", guests.tick, 15))
         if simulator:
             demo.seed(desk, simulator, key)
-            for c in desk.store.inbox(tenant):
+            for c in desk.store.inbox(private.tenant):
                 simulator.events[c["ndr"]["awb"]] = c["ndr"]
             if enabled:
                 jobs.append(("eval", evaluator.tick, 15))
@@ -163,6 +168,8 @@ def create_app(live=None):
                     gemini.http.close()
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+
+    app.state.guests = guests
 
     @app.middleware("http")
     async def headers(request, call_next):
@@ -248,96 +255,119 @@ def create_app(live=None):
             replies = evaluator.receive(cid, body.text)
             return {"messages": [{"text": text} for text in replies]}
 
-    def authorize(request: Request):
-        if token:
-            expected = ("Bearer " + token).encode()
-            if not hmac.compare_digest(request.headers.get("authorization", "").encode(), expected):
-                raise HTTPException(401, "Sign in to the desk.")
-        elif request.client is None or request.client.host not in (
-            "127.0.0.1",
-            "::1",
-            "testclient",
-        ):
-            raise HTTPException(401, "Local access only.")
+    @app.post("/api/demo")
+    def start_demo(body: Body):
+        return {"token": guests.open() if guests else None}
 
-    def scoped(cid):
-        c = desk.store.read(cid)
-        if c["tenant"] != tenant:
-            raise HTTPException(404, "Unknown case.")
-        return c
+    def guest_access(request, *, close=False):
+        raw = request.headers.get("authorization", "")
+        prefix, _, rest = raw.partition(".")
+        sid, _, owner = rest.partition(".")
+        if not guests or prefix != "Bearer demo" or not owner:
+            raise HTTPException(401, "Sign in to the desk.")
+        return guests.acquire(sid, owner, close=close)
+
+    @app.delete("/api/demo", status_code=204)
+    def end_demo(request: Request):
+        guest_access(request, close=True)
+        return Response(status_code=204)
+
+    def authorize(request: Request):
+        raw = request.headers.get("authorization", "")
+        if token:
+            if hmac.compare_digest(raw.encode(), ("Bearer " + token).encode()):
+                return private
+            space = guest_access(request)
+            guests.charge(space, request.method != "GET")
+            return space
+        if request.client is None or request.client.host not in ("127.0.0.1", "::1", "testclient"):
+            raise HTTPException(401, "Local access only.")
+        return private
 
     def public_case(request: Request):
+        raw = request.headers.get("authorization", "").removeprefix("Bearer ")
+        space = private
+        if guests and raw.startswith("chat."):
+            sid, _, raw = raw[5:].partition(".")
+            space = guests.acquire(sid)
         try:
-            raw = request.headers.get("authorization", "").removeprefix("Bearer ")
-            cid = desk.store.box.decrypt(raw.encode(), ttl=86400).decode()
+            cid = space.workflow.store.box.decrypt(raw.encode(), ttl=86400).decode()
         except (InvalidToken, UnicodeError):
             raise HTTPException(401, "This link has expired. Ask the desk for a new link.")
-        return scoped(cid)
+        if space.sid:
+            guests.charge(space, request.method != "GET")
+        return space, space.scoped(cid)
 
-    def chat_view(c):
-        return dict(**views.chat(c), languages=desk.policy(c["ndr"]).languages)
+    def chat_view(space, c):
+        return dict(**views.chat(c), languages=space.workflow.policy(c["ndr"]).languages)
 
     @app.get("/api/chat")
-    def customer(c=Depends(public_case)):
-        return chat_view(c)
+    def customer(context=Depends(public_case)):
+        return chat_view(*context)
 
     @app.post("/api/chat")
-    def customer_message(body: ChatText, c=Depends(public_case)):
-        desk.receive(
+    def customer_message(body: ChatText, context=Depends(public_case)):
+        space, c = context
+        space.workflow.receive(
             c["id"], body.text, client_id=body.client_id, expected_version=body.expected_version
         )
-        return chat_view(scoped(c["id"]))
+        return chat_view(space, space.scoped(c["id"]))
 
     @app.post("/api/chat/call")
-    def voice_action(body: CallAction, c=Depends(public_case)):
-        desk.voice_action(c["id"], body.text, body.lang)
-        return chat_view(scoped(c["id"]))
+    def voice_action(body: CallAction, context=Depends(public_case)):
+        space, c = context
+        space.workflow.voice_action(c["id"], body.text, body.lang)
+        return chat_view(space, space.scoped(c["id"]))
 
-    @app.get("/api/ops", dependencies=[Depends(authorize)])
-    def inbox(request: Request, response: Response):
-        # Authentication is evaluated even for an unchanged snapshot. Scope
-        # validators to this app lifetime and include worker degradation.
-        warnings = sorted(failures)
-        count, version = desk.store.inbox_revision(tenant)
-        tag = f'W/"{inbox_epoch}-{count}-{version}-{"-".join(warnings)}"'
+    @app.get("/api/ops")
+    def inbox(request: Request, response: Response, space: Desk = Depends(authorize)):
+        warnings = sorted(failures & {"demo"} if space.sid else failures - {"demo"})
+        store = space.workflow.store
+        count, version = store.inbox_revision(space.tenant)
+        tag = f'W/"{inbox_epoch}-{space.sid}-{count}-{version}-{"-".join(warnings)}"'
         response.headers["ETag"] = tag
         if request.headers.get("If-None-Match") == tag:
             return Response(status_code=304, headers={"ETag": tag})
         return dict(
-            cases=[views.summary(c) for c in desk.store.inbox(tenant)],
-            demo=bool(simulator),
-            voice=voice,
+            cases=[views.summary(c) for c in store.inbox(space.tenant)],
+            demo=bool(space.simulator),
+            voice=space.voice,
             templates={k: v[0] for k, v in HUMAN.items()},
             warnings=warnings,
         )
 
-    @app.post("/api/ops", dependencies=[Depends(authorize)])
-    def new_case(body: New):
+    @app.post("/api/ops")
+    def new_case(body: New, space: Desk = Depends(authorize)):
         if (
-            not simulator
+            not space.simulator
             or body.reason not in demo.REASONS
             or body.lang not in [None, "en", "hi", "ta", "hinglish"]
         ):
             raise HTTPException(400, "Unsupported demo case.")
         ndr = demo.shipment(reason=body.reason, lang=body.lang)
-        simulator.events[ndr["awb"]] = ndr
-        return {"id": desk.start(key, ndr)["id"]}
+        space.simulator.events[ndr["awb"]] = ndr
+        return {"id": space.workflow.start(space.key, ndr)["id"]}
 
-    @app.post("/api/ops/serviceability", dependencies=[Depends(authorize)])
-    def check_pin(body: Pin):
-        return {"serviceable": desk.tms.serviceable(key, body.pincode), "demo": bool(simulator)}
+    @app.post("/api/ops/serviceability")
+    def check_pin(body: Pin, space: Desk = Depends(authorize)):
+        return {
+            "serviceable": space.workflow.tms.serviceable(space.key, body.pincode),
+            "demo": bool(space.simulator),
+        }
 
-    @app.get("/api/ops/{cid}", dependencies=[Depends(authorize)])
-    def get_case(cid: str):
-        c = scoped(cid)
-        history = desk.store.shipment_cases(tenant, c["ndr"]["awb"])
-        detail = views.detail(c, desk.store.box.encrypt(cid.encode()).decode(), history)
-        detail["can_ring"] = bool(simulator and voice and desk.can_call(c))
+    @app.get("/api/ops/{cid}")
+    def get_case(cid: str, space: Desk = Depends(authorize)):
+        c = space.scoped(cid)
+        history = space.workflow.store.shipment_cases(space.tenant, c["ndr"]["awb"])
+        detail = views.detail(c, space.chat_link(cid), history)
+        detail["can_ring"] = bool(space.simulator and space.voice and space.workflow.can_call(c))
         return detail
 
-    @app.post("/api/ops/{cid}/{action}", dependencies=[Depends(authorize)])
-    def act(cid: str, action: str, body: ChatText):
-        scoped(cid)
+    @app.post("/api/ops/{cid}/{action}")
+    def act(cid: str, action: str, body: ChatText, space: Desk = Depends(authorize)):
+        space.scoped(cid)
+        desk = space.workflow
+        simulator = space.simulator
         if action in ("claim", "release"):
             desk.ownership(
                 cid, action == "claim", resolution=body.text, expected_version=body.expected_version
@@ -350,7 +380,7 @@ def create_app(live=None):
                 client_id=body.client_id,
                 expected_version=body.expected_version,
             )
-        elif action == "voice" and simulator and voice:
+        elif action == "voice" and simulator and space.voice:
             desk.demo_call(cid, body.expected_version)
         elif action == "simulate" and simulator:
             desk.receive(
@@ -358,12 +388,13 @@ def create_app(live=None):
             )
         else:
             raise HTTPException(400, "Action unavailable.")
-        return get_case(cid)
+        return get_case(cid, space)
 
     if (DIST / "assets").is_dir():
         app.mount("/assets", StaticFiles(directory=DIST / "assets"))
 
     @app.get("/")
+    @app.get("/operator")
     @app.get("/chat")
     def web():
         if not (DIST / "index.html").exists():
