@@ -201,3 +201,63 @@ def test_resolved_chat_journals_ack_once_and_escalates_a_question(desk):
     assert w.receive(cid, "Book it?", client_id="question")
     assert w.store.read(cid)["status"] == "needs_ops"
     assert len(remote.effects) == 1
+
+
+def test_new_browser_id_repeats_verified_consent_without_reopening(desk, subtests):
+    w, remote, _ = desk
+    for i, (request, yes, repeat, action, phrase, correction) in enumerate(
+        [
+            ("वापस भेज दीजिए", "हाँ, वापस भेज दें।", "हाँ, वापस भेज दें।", "rto", "पहले", "हाँ, वापस भेज दें?"),
+            (
+                "return it",
+                "yes",
+                "ஆம், திருப்பி அனுப்புங்கள்",
+                "rto",
+                "ஏற்கனவே",
+                "I changed my mind, please deliver",
+            ),
+            (
+                "UPI link bhej do",
+                "haan link bhej do",
+                "Haan, link bhej do!",
+                "prepaid",
+                "pehle",
+                "send me the link",
+            ),
+            (
+                "tomorrow morning",
+                "yes book it",
+                "yes book it",
+                "reattempt",
+                "already",
+                "yes book it?",
+            ),
+            (
+                "tomorrow evening",
+                "சரி நாளை மாலை கொண்டு வாருங்கள்",
+                "சரி நாளை மாலை கொண்டு வாருங்கள்",
+                "reattempt",
+                "ஏற்கனவே",
+                "சரி நாளை காலை கொண்டு வாருங்கள்",
+            ),
+        ]
+    ):
+        with subtests.test(repeat=repeat):
+            ndr = dict(NDR, awb=f"REPLAY{i}", ndr_id=f"R{i}", customer={"preferred_language": "en"})
+            remote.events[ndr["awb"]] = ndr
+            cid = w.start("key", ndr)["id"]
+            w.receive(cid, request, client_id="request-1")
+            w.receive(cid, yes, client_id="approval-1")
+            first = w.store.read(cid)
+            assert first["status"] == "resolved" and first["outcome"] == action
+            version = first["version"]
+            reply = w.receive(cid, repeat, client_id="approval-2", expected_version=version)
+            assert len(reply) == 1 and phrase in reply[0].lower()
+            assert w.receive(cid, repeat, client_id="approval-2", expected_version=version) == []
+            case = w.store.read(cid)
+            assert case["status"] == "resolved" and case["resolved"] == first["resolved"]
+            assert case["ops"] == first["ops"]
+            assert [m["text"] for m in case["messages"][-2:]] == [repeat, reply[0]]
+            assert w.receive(cid, correction, client_id="question-1")
+            assert w.store.read(cid)["status"] == "needs_ops"
+            assert len([op for op in remote.effects if op["awb"] == ndr["awb"]]) == 1

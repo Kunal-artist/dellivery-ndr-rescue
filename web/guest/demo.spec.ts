@@ -87,3 +87,29 @@ test('two fresh browsers get private desks, anonymous access and independent cha
   expect(errors).toEqual([]);
   await second.close();
 });
+
+test('repeating Hindi return consent acknowledges the return without an ops case', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await create(page, 'Order refused');
+  const input = page.getByPlaceholder('Reply as customer…');
+  const approval = 'हाँ, वापस भेज दें।';
+  const send = async (text: string) => {
+    await input.fill(text);
+    await input.press('Enter');
+    await expect(page.locator('.delivery')).toHaveCount(0);
+  };
+  await send('वापस भेज दीजिए');
+  await expect(page.locator('.info .pending')).toContainText('Awaiting confirmation');
+  await send(approval);
+  await expect(page.locator('.operation.verified')).toHaveCount(1);
+  await send(approval);
+  await expect(page.locator('.bubble').last()).toContainText('पहले ही दर्ज');
+  await expect(page.locator('.bubble').filter({ hasText: approval })).toHaveCount(2);
+  await expect(page.locator('.info')).toContainText('1 TMS call');
+  await expect(page.locator('.info')).not.toContainText('Follow-up after confirmed change');
+  await send('हाँ, वापस भेज दें?');
+  await expect(page.locator('.info')).toContainText('Follow-up after confirmed change');
+  await expect(page.locator('.operation.verified')).toHaveCount(1);
+});

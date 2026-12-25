@@ -271,6 +271,27 @@ class Workflow:
                 )
                 if not client_id and text == previous:
                     return []
+                op = c["ops"][-1] if c["ops"] else {}
+                index = op.get("confirmation_index")
+                original = c["messages"][index]["text"] if index is not None else previous
+                if (
+                    client_id
+                    and op.get("status") == "verified"
+                    and dialogue.repeats_approval(
+                        text,
+                        original or "",
+                        c["outcome"],
+                        op["payload"],
+                        datetime.fromtimestamp(now, IST),
+                    )
+                ):
+                    lang = detect(dialogue.clean(text).lower(), c["state"]["lang"])
+                    c["state"]["lang"] = lang
+                    message(c, now, "customer", text, client_id)
+                    reply = say(lang, "already_recorded")
+                    message(c, now, "agent", reply)
+                    self.store.save(c)
+                    return [reply]
                 if dialogue.acknowledgement(text, c["outcome"], allow_instruction=not client_id):
                     message(c, now, "customer", text, client_id)
                     self.store.save(c)
@@ -341,6 +362,7 @@ class Workflow:
                     action=action,
                     payload=payload or {},
                     confirmed_at=now,
+                    confirmation_index=len(c["messages"]) - 1,
                     attempts=0,
                     status="pending",
                     retry_at=0,

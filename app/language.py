@@ -233,6 +233,12 @@ COPY = {
         "वापसी दर्ज हो गई है। बताने के लिए धन्यवाद।",
         "திருப்பி அனுப்பும் கோரிக்கை பதிவு செய்யப்பட்டது. நன்றி.",
     ),
+    "already_recorded": (
+        "We’ve already recorded that request. No further change was made.",
+        "Aapki request pehle hi darj ho chuki hai. Koi aur badlav nahi hua.",
+        "आपका अनुरोध पहले ही दर्ज हो चुका है। कोई नया बदलाव नहीं हुआ है।",
+        "உங்கள் கோரிக்கை ஏற்கனவே பதிவு செய்யப்பட்டுள்ளது. வேறு மாற்றம் எதுவும் செய்யப்படவில்லை.",
+    ),
     "opt_out": (
         "You’ve opted out. We won’t send more messages.",
         "Ab aapko aur messages nahi bhejenge.",

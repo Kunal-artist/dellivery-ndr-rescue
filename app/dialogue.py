@@ -264,6 +264,22 @@ def confirms(norm: str, action: str | None) -> bool:
     return bool(re.fullmatch(rf"(?:(?:{YES}|please|pls) )?(?:{instruction})", norm))
 
 
+def repeats_approval(text: str, original: str, action: str, payload: dict, now: datetime) -> bool:
+    """An explicit approval of the same result is safe to acknowledge after resolution."""
+    raw = clean(text)
+    if "?" in raw or action not in CONFIRM_ACTION:
+        return False
+    norm = plain(raw)
+    if action == "reattempt" and repeats_booking(norm, payload, now):
+        return True
+    # An instruction alone (e.g. "send me the link") may be a new request.
+    # Require an affirmative prefix or a repeat of the original approval.
+    return confirms(norm, action) and (
+        norm == plain(clean(original))
+        or bool(re.fullmatch(rf"{YES} (?:{CONFIRM_ACTION[action]})", norm))
+    )
+
+
 def acknowledgement(text: str, outcome: str, *, allow_instruction: bool = True) -> bool:
     """A duplicate confirmation or simple thanks should not reopen a verified case."""
     raw = clean(text)
