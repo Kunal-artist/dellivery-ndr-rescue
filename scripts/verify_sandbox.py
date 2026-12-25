@@ -1,11 +1,11 @@
 """Opt-in live verification. Writes only to fresh synthetic NDRs on the competition host."""
 
+import argparse
 import hashlib
 import os
 import re
 import secrets
 import socket
-import sys
 import tempfile
 import time
 from contextlib import closing, contextmanager
@@ -18,7 +18,7 @@ import uvicorn
 from cryptography.fernet import Fernet
 
 from app.main import create_app
-from app.tms import BASE_URL, Tms
+from app.tms import BASE_URL, Tms, TmsError
 from app.workflow import IST
 from scripts.smoke import probe
 
@@ -87,8 +87,10 @@ def judge_api(tms, hosted):
             and not url.fragment,
             "Set RESCUE_URL to a trusted HTTPS deployment origin.",
         )
+        revision = os.getenv("EXPECTED_REVISION", "").strip()
+        require(revision, "Set EXPECTED_REVISION to the deployed Git commit.")
         with httpx.Client(base_url=url, trust_env=False, follow_redirects=False, timeout=90) as api:
-            probe(api, judge=True, revision=os.getenv("EXPECTED_REVISION"))
+            probe(api, judge=True, revision=revision)
             yield api
         return
     with (
@@ -107,7 +109,22 @@ def judge_api(tms, hosted):
             yield api
 
 
-def verify(key, *, opt_out="STOP", hosted=False):
+def fresh_key(client):
+    """Create only synthetic test data. Never print or persist the tenant response here."""
+    response = client.post(
+        "/v1/sandbox/tenants", json={"name": "verification-" + secrets.token_hex(6)}
+    )
+    require(
+        response.status_code in (200, 201), f"Tenant creation failed (HTTP {response.status_code})"
+    )
+    data = response.json()
+    key = data.get("api_key") or data.get("key") or data.get("tms_api_key")
+    require(isinstance(key, str) and key.strip(), "Missing tenant credential")
+    return key
+
+
+def verify(key, *, opt_out="STOP", hosted=False, fresh=False):
+    require(bool(key) != fresh, "Choose a disposable SMOKE_KEY or --fresh-tenant.")
     today = datetime.now(IST).date()
     day = (today + timedelta(days=2 if today.weekday() == 5 else 1)).isoformat()
     transport = None if hosted else LoseOneReply()
@@ -142,10 +159,23 @@ def verify(key, *, opt_out="STOP", hosted=False):
             ["Flat 17, Spring Street near park, {other_city}, {other_pin}", "yes"],
             "REVIEW",
         ),
-        ("CUSTOMER_REFUSED", "hi", ["वापस भेज दीजिए", "हाँ, वापस भेज दें"], "RTO_CONFIRMED"),
+        ("CUSTOMER_REFUSED", "hi", ["वापस भेज दीजिए", "हाँ, वापस भेज दें।"], "RTO_CONFIRMED"),
         ("CUSTOMER_NOT_REACHABLE", "ta", [opt_out], "CUSTOMER_OPTED_OUT"),
     ]
+    write_events = {event for _, _, _, event in cases if event != "REVIEW"}
+
+    def effects(shipment):
+        return [x["event"] for x in shipment["timeline"] if x["event"] in write_events]
+
     with closing(tms), judge_api(tms, hosted) as api:
+        if fresh:
+            key = fresh_key(tms.client)
+        print(
+            "Checking",
+            "hosted judge" if hosted else "local judge with forced response loss",
+            "against",
+            BASE_URL,
+        )
         rows, cursor = next(tms.pages(key))
         require(len(rows) == 50 and cursor == "2", "Unexpected first page")
         more, _ = next(tms.pages(key, cursor))
@@ -219,11 +249,11 @@ def verify(key, *, opt_out="STOP", hosted=False):
                         "Flat 19, Demo Road" in reply.json()["messages"][0]["text"],
                         "Lost street in proposal",
                     )
-                if index == 0 and event == "REATTEMPT_SCHEDULED":
+                if index == len(turns) - 2 and event not in ("REVIEW", "CUSTOMER_OPTED_OUT"):
                     initial = tms.shipment(key, awb)
                     require(
-                        not any(x["event"] == event for x in initial["timeline"]),
-                        "Booked before consent",
+                        not effects(initial),
+                        f"{event} before consent",
                     )
             duplicate = api.post(path, json={"text": turns[-1]})
             require(
@@ -237,24 +267,11 @@ def verify(key, *, opt_out="STOP", hosted=False):
                 )
             state = tms.shipment(key, awb)
             if event == "REVIEW":
-                require(
-                    not any(
-                        x["event"]
-                        in {
-                            "ADDRESS_UPDATED",
-                            "REATTEMPT_SCHEDULED",
-                            "RTO_CONFIRMED",
-                            "PAYMENT_LINK_SENT",
-                            "CUSTOMER_OPTED_OUT",
-                        }
-                        for x in state["timeline"]
-                    ),
-                    "Unexpected cross-city write",
-                )
+                require(not effects(state), "Unexpected cross-city write")
                 print("Cross-city change held without a write")
                 continue
             require(
-                sum(x["event"] == event for x in state["timeline"]) == 1,
+                effects(state) == [event],
                 f"{event} expected exactly once",
             )
             if event == "REATTEMPT_SCHEDULED":
@@ -264,6 +281,14 @@ def verify(key, *, opt_out="STOP", hosted=False):
                 )
                 if not hosted:
                     require(transport.lost, "Fault injection did not run")
+                    print("Dropped the first successful booking response and verified recovery")
+            if event == "PAYMENT_LINK_SENT":
+                require(
+                    state.get("payment_mode") == "PREPAID_PENDING" and state.get("payment_link"),
+                    "Payment request mismatch",
+                )
+            if event == "RTO_CONFIRMED":
+                require(state.get("status") == "RTO_CONFIRMED", "Return mismatch")
             if event == "CUSTOMER_OPTED_OUT":
                 require(state.get("opted_out") is True, "Missing opt-out flag")
             if event == "ADDRESS_UPDATED":
@@ -277,14 +302,33 @@ def verify(key, *, opt_out="STOP", hosted=False):
                     ),
                     "Address mismatch",
                 )
-            print(event, "verified once")
+            print(event, "verified once after repeated final message")
 
 
 if __name__ == "__main__":
-    require(
-        sys.argv[1:] in (["--live"], ["--live", "--hosted"]),
-        "Pass --live and optionally --hosted to create test shipments.",
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--live",
+        required=True,
+        action="store_true",
+        help="Create synthetic NDRs and write to the sandbox",
     )
-    key = os.getenv("SMOKE_KEY")
-    require(key, "Set SMOKE_KEY to a disposable sandbox key.")
-    verify(key, hosted="--hosted" in sys.argv)
+    parser.add_argument(
+        "--hosted", action="store_true", help="Use the trusted RESCUE_URL deployment"
+    )
+    parser.add_argument(
+        "--fresh-tenant",
+        action="store_true",
+        help="Create a disposable tenant instead of using SMOKE_KEY",
+    )
+    args = parser.parse_args()
+    try:
+        verify(
+            None if args.fresh_tenant else os.getenv("SMOKE_KEY"),
+            hosted=args.hosted,
+            fresh=args.fresh_tenant,
+        )
+    except (httpx.HTTPError, TmsError, ValueError, AttributeError, KeyError, StopIteration):
+        raise SystemExit(
+            "Sandbox or judge request failed. Check the service and response contract."
+        ) from None

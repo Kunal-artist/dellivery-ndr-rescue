@@ -1,6 +1,6 @@
 # Dellivery TMS sandbox
 
-The application uses the [replacement sandbox](https://d2fx6o52qv8n2b.cloudfront.net/). We tested from the local FastAPI evaluator on 21 and 22 December 2026 with a disposable tenant and synthetic shipments. The hostname in the original brief did not resolve during the December 24 check. The replacement served the matching API over HTTPS. Verify the origin with the organizer before using a judging key.
+The [sandbox used for verification](https://d2fx6o52qv8n2b.cloudfront.net/) implements the API below. The original brief named `d1koyi9gmfyw6w.cloudfront.net`, which did not resolve in our December 24 check. The verifier uses the fixed origin in [app/tms.py](../app/tms.py). Reading a new tenant's writes back from that origin checks compatibility with the deployed evaluator. Only the organizer can confirm which origin will issue judging keys.
 
 ## Verified requests
 
@@ -31,10 +31,31 @@ A persistent rolling budget allows 30 requests per minute per key, including ret
 
 ## Reproduce the live check
 
-With a disposable sandbox key supplied privately as `SMOKE_KEY`, run `python -m scripts.verify_sandbox --live`. This creates synthetic NDRs and changes them. It starts a temporary Uvicorn service bound to loopback, checks operator authentication, keeps Gemini disabled and tests both evaluator endpoints over HTTP against the remote TMS. Use `python -m pytest -q tests/test_tms.py` for an offline transport check.
+The public inbox is a simulator. To test real sandbox writes, install the [Python dependencies](../README.md#quick-start) and run from the repository root. Check out the revision shown by [Railway health](https://dellivery-ndr-rescue-production-d0a8cca5.up.railway.app/healthz) first. No operator token or personal TMS key is needed.
 
-For an independent deployment test, set `RESCUE_URL` to your trusted HTTPS service origin, `EXPECTED_REVISION` to its full Git commit and `SMOKE_KEY` to a **fresh disposable** sandbox key. Run `python -m scripts.verify_sandbox --live --hosted`. The verifier checks the deployment and auth boundaries before sending the key. It creates six synthetic shipments, submits multilingual confirmations to both public hooks, repeats approvals and checks the TMS directly. Allow a minute between groups for the shared sandbox request limit. The hosted check can use the service’s normal model budget. It exercises duplicate customer messages. Only the loopback test forces the lost TMS response.
+```powershell
+$env:RESCUE_URL = "https://dellivery-ndr-rescue-production-d0a8cca5.up.railway.app"
+$env:EXPECTED_REVISION = git rev-parse HEAD
+python -m scripts.verify_sandbox --live --hosted --fresh-tenant
+```
 
-The live run verified two distinct feed pages and read back exactly one event for each of `REATTEMPT_SCHEDULED`, `PAYMENT_LINK_SENT`, `ADDRESS_UPDATED`, `RTO_CONFIRMED` and `CUSTOMER_OPTED_OUT`. On 22 December the service verified absence of a booking before approval and replayed each final message. Each replay returned an empty reply list. The transport deliberately dropped the first successful booking response. The retry produced one matching booking. After STOP, another customer message received no reply.
+The [verifier](../scripts/verify_sandbox.py) checks the HTTPS deployment, revision, access controls and evaluation routes before creating a disposable tenant. It sends that tenant’s key to the specified deployment, so use only a trusted origin. It never prints the key. The run creates six synthetic cases, pauses for the rate limit and can use the deployed model budget. The shorter `scripts/smoke.py --live` check starts a conversation without testing writes.
+
+| Check | Required evidence from the sandbox |
+| --- | --- |
+| Feed | Two distinct pages of 50 records |
+| Reattempt, prepaid, address and RTO | No tracked change before approval. After repeating the final message, exactly one matching event and the expected shipment fields. The address check includes a serviceable PIN and a corrected house number. |
+| Cross-city request | No tracked change even after “yes” |
+| STOP | One opt-out, persisted flag and silence on further contact |
+
+To test a lost success response, run a separate check with a local evaluator and another fresh sandbox tenant.
+
+```sh
+python -m scripts.verify_sandbox --live --fresh-tenant
+```
+
+Only this loopback run deliberately discards the first successful reattempt response. It requires a retry to recover the booking and reads back the exact date and slot. Gemini is disabled for this run. Both commands also accept a private disposable `SMOKE_KEY` if you omit `--fresh-tenant`.
+
+For deterministic 429, 500, pagination and rate-limit tests, run `python -m pytest -q tests/test_tms.py`. These use a controlled transport and clock. The browser regression in [demo.spec.ts](../web/guest/demo.spec.ts) covers a different case. When a person sends “हाँ, वापस भेज दें।” again with a new message ID, the desk acknowledges the recorded return and stays resolved. A question still reaches ops. A transport replay of the same ID or an identical retry through the judge API gets no extra reply.
 
 A separate live Gemini check asked “Could the rider swing by tomorrow after work?” on a fresh test shipment. The evaluator proposed the correct date and evening slot. Independent read-back showed zero booking events before “yes” and one matching event after confirmation and response loss. These checks establish integration behavior for those examples only.

@@ -235,7 +235,14 @@ def create_app(live=None):
 
         @app.post("/api/eval/conversations")
         def start(body: Start):
-            ndr = live.lookup(body.tms_api_key, body.awb)
+            try:
+                ndr = live.lookup(body.tms_api_key, body.awb)
+            except TmsError as exc:
+                if exc.status in (401, 403):
+                    raise HTTPException(
+                        exc.status, "Sandbox authentication or access denied."
+                    ) from None
+                raise
             if ndr.get("status") == "closed" and not evaluator.store.find(
                 evaluator.tenant(body.tms_api_key), ndr["ndr_id"]
             ):

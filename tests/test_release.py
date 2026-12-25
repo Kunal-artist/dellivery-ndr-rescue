@@ -147,8 +147,39 @@ def test_hosted_verifier_checks_origin_and_revision_before_using_a_tenant(monkey
         raise SystemExit("Unexpected deployment revision")
 
     monkeypatch.setenv("RESCUE_URL", "https://desk.test")
+    monkeypatch.delenv("EXPECTED_REVISION", raising=False)
+    with pytest.raises(SystemExit, match="EXPECTED_REVISION"):
+        with verify_sandbox.judge_api(None, True):
+            pytest.fail("Missing deployment revision")
     monkeypatch.setenv("EXPECTED_REVISION", "expected")
     monkeypatch.setattr(verify_sandbox, "probe", check)
     with pytest.raises(SystemExit, match="Unexpected deployment revision"):
         with verify_sandbox.judge_api(None, True):
             pytest.fail("Credentials must not be sent when preflight fails")
+
+
+def test_disposable_verification_keeps_tenant_credentials_private(capsys, subtests):
+    import httpx
+    from scripts.verify_sandbox import fresh_key, verify
+
+    for status in (201, 500):
+        with subtests.test(status=status):
+
+            def reply(request):
+                assert request.url.path == "/v1/sandbox/tenants" and request.method == "POST"
+                assert "Authorization" not in request.headers
+                return httpx.Response(status, json={"api_key": "disposable-canary"})
+
+            with httpx.Client(
+                base_url="https://test.invalid", transport=httpx.MockTransport(reply)
+            ) as client:
+                if status == 201:
+                    assert fresh_key(client) == "disposable-canary"
+                else:
+                    with pytest.raises(SystemExit, match="Tenant creation failed") as error:
+                        fresh_key(client)
+                    assert "disposable-canary" not in str(error.value)
+    with pytest.raises(SystemExit, match="SMOKE_KEY"):
+        verify(None)
+    out, err = capsys.readouterr()
+    assert "disposable-canary" not in out + err

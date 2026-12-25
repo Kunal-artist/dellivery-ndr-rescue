@@ -232,3 +232,23 @@ def test_operator_custom_reply_requires_takeover_and_is_safe_and_idempotent(api,
         assert send(safe).json()["messages"][-1]["text"] == safe
     client.post(path + "simulate", headers=ops, json={"text": "STOP"})
     assert send(text).status_code == 409
+
+
+def test_eval_distinguishes_invalid_credentials_from_an_outage(api, monkeypatch):
+    from app.tms import TmsError
+
+    client, _ = api
+    for status in (401, 403, 503):
+
+        def fail_lookup(*args):
+            raise TmsError("private-upstream-detail", status)
+
+        monkeypatch.setattr(Tms, "lookup", fail_lookup)
+        response = client.post(
+            "/api/eval/conversations", json={"awb": "DL42", "tms_api_key": "synthetic-canary"}
+        )
+        assert response.status_code == status
+        assert (
+            "private-upstream-detail" not in response.text
+            and "synthetic-canary" not in response.text
+        )

@@ -2,7 +2,7 @@
 
 Recover a failed cash-on-delivery shipment through a multilingual chat. The customer can choose another delivery window, correct an address, switch to prepaid or confirm a return. An operator can take over, send a quick reply or write a delivery clarification, and see exactly what the transport system recorded.
 
-**[Open live demo](https://dellivery-ndr-rescue-production-d0a8cca5.up.railway.app/) · [Quick start](#quick-start) · [Architecture](ARCHITECTURE.md) · [Evaluation API](#evaluation-api) · [Testing](#testing) · [Deployment](docs/release.md) · [Discovery](docs/discovery.md)**
+**[Open live demo](https://dellivery-ndr-rescue-production-d0a8cca5.up.railway.app/) · [Quick start](#quick-start) · [Architecture](ARCHITECTURE.md) · [Evaluation API](#evaluation-api) · [Verify sandbox writes](docs/tms-contract.md#reproduce-the-live-check) · [Testing](#testing) · [Deployment](docs/release.md) · [Discovery](docs/discovery.md)**
 
 ![The simulator showing the case inbox, customer chat and shipment history side by side](docs/images/desk.png)
 
@@ -98,7 +98,7 @@ Enable only for controlled judging. These endpoints accept a real sandbox creden
 | `POST /api/eval/conversations` | `{"awb":"<shipment>","tms_api_key":"<sandbox key>"}` | `{"conversation_id":"<id>","messages":[{"text":"…"}]}` |
 | `POST /api/eval/conversations/{id}/messages` | `{"text":"kal shaam ko aana"}` | `{"messages":[{"text":"…"}]}` |
 
-The second request waits for the turn and any required write-back. Replies may be empty after closure or opt-out. See the [sandbox contract](docs/tms-contract.md) for limits and verification evidence.
+The second request waits for the turn and any required write-back. A sandbox authentication or access rejection at startup returns HTTP 401 or 403. Replies may be empty after closure or opt-out. See the [sandbox contract](docs/tms-contract.md) for limits and verification evidence.
 
 ## Testing
 
@@ -123,6 +123,8 @@ For browser tests, run `npx playwright install chromium` from `web/`, then `npm 
 | [Browser checks](docs/desk-checks.md) | Mobile chat, human takeover, inbox refresh, voice controls and reporting. |
 
 Repeated input variations run as labeled subtests. A fresh checkout skips the pilot integration replay until the archive is present. The remaining suites need no Gemini quota, phone call or live TMS tenant.
+
+To check real sandbox writes separately, follow the [disposable tenant walkthrough](docs/tms-contract.md#reproduce-the-live-check). It includes a Railway check and a local fault test against the same remote sandbox. Neither requires the project owner’s credentials.
 
 ## AI usage log
 
