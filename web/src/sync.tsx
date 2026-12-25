@@ -163,7 +163,7 @@ export function useDelivery<T extends Conversation>(
       const message = (e as Error).message;
       complete(
         client_id,
-        message.includes('Conversation changed')
+        message.includes('Conversation changed') || message.startsWith('Demo ')
           ? message
           : 'Delivery unconfirmed. Check and retry.',
       );

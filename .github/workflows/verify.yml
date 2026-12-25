@@ -97,6 +97,7 @@ jobs:
       - run: npx playwright install --with-deps chromium
         working-directory: web
       - run: npm --prefix web run test:e2e
+      - run: npm --prefix web run test:e2e -- --config guest.config.ts
 
   image:
     name: Container and judge contract

@@ -910,6 +910,12 @@ dialog header button {
   padding-inline: 12px;
   min-height: 40px;
 }
+.startup {
+  display: grid;
+  gap: 16px;
+  text-align: center;
+}
+.startup,
 .login form,
 dialog {
   width: min(400px, 92vw);

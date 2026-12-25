@@ -114,12 +114,15 @@ export const needsOps = (i: Item) =>
 export const closed = (status: string) =>
   ['resolved', 'stopped', 'stopping', 'closed'].includes(status);
 
+// The public page never borrows a private desk session when a demo is active.
+export const demoToken = () => (location.pathname === '/' ? sessionStorage.getItem('demo') : null);
+
 export class ReplyRejected extends Error {}
 
 export async function api<T>(
   url: string,
   body?: object,
-  token = sessionStorage.getItem('ops') || '',
+  token = demoToken() || sessionStorage.getItem('ops') || '',
   signal?: AbortSignal,
   previous?: { tag?: string; data?: T },
 ): Promise<T> {
@@ -137,6 +140,7 @@ export async function api<T>(
   });
   if (result.status === 304 && previous?.data !== undefined) return previous.data;
   if (result.status === 401 && url.startsWith('ops')) throw Error('login');
+  if (result.status === 429) throw Error((await result.json()).detail);
   if (result.status === 409)
     throw Error('Conversation changed. Review the latest messages before sending again.');
   if (result.status === 422 && url.endsWith('/custom'))

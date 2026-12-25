@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useMemo, useCallback, memo } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   Package,
+  RotateCcw,
   Mail,
   Zap,
   ChartNoAxesColumn,
@@ -25,6 +26,7 @@ import { Case, Information } from './Case';
 import { Analytics, Stats } from './Stats';
 import {
   api,
+  demoToken,
   needsOps,
   reasons,
   langs,
@@ -119,7 +121,59 @@ const ShipmentList = memo(function ShipmentList({
   );
 });
 
+function Entry() {
+  const [ready, setReady] = useState(() => location.pathname === '/operator' || !!demoToken());
+  const [failure, setFailure] = useState('');
+  useEffect(() => {
+    if (ready) return;
+    const controller = new AbortController();
+    api<{ token: string | null }>('demo', {}, '', controller.signal)
+      .then(({ token }) => {
+        if (controller.signal.aborted) return;
+        if (token) sessionStorage.setItem('demo', token);
+        setReady(true);
+      })
+      .catch((e) => {
+        if (!controller.signal.aborted) setFailure(e.message || 'Could not open the desk.');
+      });
+    return () => controller.abort();
+  }, [ready]);
+  if (ready) return <App />;
+  return (
+    <div className="login" role="status">
+      {failure ? (
+        <div className="surface startup">
+          <p>{failure}</p>
+          <button onClick={() => location.reload()}>Try again</button>
+        </div>
+      ) : (
+        'Opening rescue desk…'
+      )}
+    </div>
+  );
+}
+
 function App() {
+  const guest = demoToken();
+  async function leaveDesk() {
+    if (guest) {
+      setBusy(true);
+      try {
+        const result = await fetch('/api/demo', {
+          method: 'DELETE',
+          headers: { Authorization: 'Bearer ' + guest },
+          signal: AbortSignal.timeout(10000),
+        });
+        if (!result.ok && result.status !== 401) throw Error();
+      } catch {
+        setError('Could not restart the demo. Please try again.');
+        setBusy(false);
+        return;
+      }
+      sessionStorage.removeItem('demo');
+    } else sessionStorage.removeItem('ops');
+    location.reload();
+  }
   const [selected, setSelected] = useState(''),
     [query, setQuery] = useState(''),
     [tab, setTab] = useState(0);
@@ -144,6 +198,11 @@ function App() {
   }, [inbox, initial]);
   function report(e: unknown) {
     const msg = (e as Error).message;
+    if (msg === 'login' && guest) {
+      sessionStorage.removeItem('demo');
+      location.reload();
+      return;
+    }
     if (msg === 'login') {
       setLogin(true);
       setError(sessionStorage.getItem('ops') ? 'Check your operator token.' : '');
@@ -302,7 +361,7 @@ function App() {
           })}
         </div>
         <div className="mode">
-          <span>{inbox.demo ? 'Simulator' : 'TMS live'}</span>
+          <span>{guest ? 'Private demo' : inbox.demo ? 'Simulator' : 'TMS live'}</span>
           <SyncStatus state={feed} />
         </div>
         <div className="tools">
@@ -327,7 +386,7 @@ function App() {
             </button>
           )}
         </div>
-        {sessionStorage.getItem('ops') && (
+        {(guest || sessionStorage.getItem('ops')) && (
           <div
             className="account"
             onKeyDown={(e) => {
@@ -339,21 +398,16 @@ function App() {
           >
             <button
               className="avatar"
-              aria-label="Account"
+              aria-label={guest ? 'Demo options' : 'Account'}
+              title={guest ? 'Demo options' : 'Account'}
               aria-expanded={account}
               onClick={() => setAccount(!account)}
             >
-              OP
+              {guest ? <RotateCcw size={16} /> : 'OP'}
             </button>
             {account && (
-              <button
-                className="signout"
-                onClick={() => {
-                  sessionStorage.removeItem('ops');
-                  location.reload();
-                }}
-              >
-                Sign out
+              <button className="signout" disabled={busy} onClick={leaveDesk}>
+                {guest ? 'Restart demo' : 'Sign out'}
               </button>
             )}
           </div>
@@ -533,5 +587,5 @@ function App() {
   );
 }
 createRoot(document.getElementById('root')!).render(
-  location.pathname === '/chat' ? <Customer /> : <App />,
+  location.pathname === '/chat' ? <Customer /> : <Entry />,
 );
