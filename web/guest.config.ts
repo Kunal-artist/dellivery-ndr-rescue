@@ -28,6 +28,8 @@ export default defineConfig({
           GEMINI_API_KEY: '',
           ENABLE_VOICE: 'true',
           PUBLIC_DEMO: 'true',
+          TELEGRAM_BOT_USERNAME: 'NdrExampleBot',
+          TELEGRAM_BOT_TOKEN: '12345:' + 'X'.repeat(35),
         },
         url: baseURL + '/healthz',
         timeout: 90000,

@@ -13,7 +13,7 @@ Recover a failed cash-on-delivery shipment through a multilingual chat. The cust
 | Who | How to access |
 | --- | --- |
 | Reviewer | Open the live demo. Use **New case** to try the customer and operator sides. An independent browser session gets a separate workspace. |
-| Customer | Select **Open customer chat** beside **Take over**. This private link opens one conversation. |
+| Customer | Select **Open customer chat** beside **Take over**. This private link opens one conversation. On a new case, an optional [Telegram bot](docs/bonus.md#telegram-demo) can continue the same chat. |
 | Automated judge | Use the [two evaluation endpoints](#evaluation-api) with an AWB and your own sandbox key. No desk login is needed. |
 | Authorized operator | The deployment owner can use `/operator` with the server-configured `OPS_TOKEN`. The public demo has the same simulator controls. |
 
@@ -133,6 +133,7 @@ To check real sandbox writes separately, follow the [disposable tenant walkthrou
 | Dec 21–22, 2026 | Codex assisted with scoping, Python and React implementation, local dialogue rules and integration tests. Gemini was used for optional structured intent hints. | Checked sandbox receipts, replayed labeled conversations and exercised dropped responses. |
 | Dec 23 | Codex helped construct synthetic stress cases and diagnose failures. The [Gemini experiment](docs/december-stress.md) used 20 live probes. | Recorded hints are replayable offline. Cases targeted corrections, ambiguity and unsafe instructions. |
 | Dec 24–25 | Codex helped fix multilingual approvals and operator handoff, implement disposable demo desks, update documentation and run release checks. | Tested separate browser sessions, consent, opt-out, deployment protections and TMS timelines. |
+| Dec 26 | Codex assisted with optional Telegram pairing, deployment and submission checks. | Tested private invitations, replay protection, stale confirmations, takeover and STOP with a simulated provider. |
 
 At runtime, Gemini is optional. The public demo never calls it. On configured desks the classifier receives a restricted, masked vocabulary. Application code decides whether to ask for consent and whether to write. See the [privacy and quota controls](docs/runbook.md#gemini).
 

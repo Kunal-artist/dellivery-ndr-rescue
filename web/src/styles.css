@@ -1404,3 +1404,31 @@ dialog p {
 .pin-check .error {
   color: #a53439;
 }
+
+.phone .telegram {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+  padding: 8px 14px;
+  text-align: center;
+  font-size: 13px;
+  color: #235273;
+  background: #eef8ff;
+  border-bottom: 1px solid #d4e8f6;
+}
+.telegram button,
+.telegram a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: transparent;
+  color: #095d94;
+  font-weight: 600;
+  font-size: 14px;
+  padding: 5px 0;
+  border: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

@@ -113,3 +113,23 @@ test('repeating Hindi return consent acknowledges the return without an ops case
   await expect(page.locator('.info')).toContainText('Follow-up after confirmed change');
   await expect(page.locator('.operation.verified')).toHaveCount(1);
 });
+
+test('customer can create a private Telegram invite on a new demo', async ({ page, context }) => {
+  test.skip(!!process.env.DEMO_ORIGIN, 'Live bot credentials are optional');
+  await page.goto('/');
+  await create(page, 'Order refused');
+  const opened = context.waitForEvent('page');
+  await page.getByRole('link', { name: 'Open customer chat' }).click();
+  const chat = await opened;
+  await chat.setViewportSize({ width: 360, height: 740 });
+  await chat.getByRole('button', { name: 'Continue in Telegram' }).click();
+  const link = chat.getByRole('link', { name: 'Open Telegram' });
+  await expect(link).toHaveAttribute('href', /^https:\/\/t\.me\/NdrExampleBot\?start=[\w-]{32}$/);
+  await expect(link).toHaveAttribute('rel', 'noreferrer');
+  expect(
+    await chat.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+  ).toBeTruthy();
+  await chat.getByPlaceholder('Message').fill('return it');
+  await chat.getByRole('button', { name: 'Send message' }).click();
+  await expect(link).toHaveCount(0);
+});

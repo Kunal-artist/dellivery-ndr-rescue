@@ -36,6 +36,7 @@ export type VoiceCall = {
   lang: 'en' | 'hinglish' | 'hi' | 'ta';
 };
 export type Chat = {
+  telegram?: 'available' | 'connected' | null;
   languages?: VoiceCall['lang'][];
   call?: VoiceCall | null;
   version: number;

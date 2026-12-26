@@ -40,6 +40,7 @@ def main():
                 "RENDER",
                 "VOICE_",
                 "TWILIO_",
+                "TELEGRAM_",
                 "SMOKE_",
                 "PYTHON",
                 "PYTEST_",

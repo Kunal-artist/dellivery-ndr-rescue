@@ -22,6 +22,7 @@ from .operator_reply import UnsafeReply
 from .phone import TrialPhone
 from .simulator import Simulator
 from .store import Store, Stale
+from .telegram import Telegram
 from .tms import Tms, TmsError, BASE_URL
 from .workflow import Workflow, Blocked, HUMAN
 
@@ -30,6 +31,10 @@ DIST = Path(__file__).resolve().parents[1] / "web" / "dist"
 
 class Body(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+
+class SealedBot(Body):
+    sealed: str = Field(min_length=80, max_length=1024, pattern=r"^[a-zA-Z0-9_=-]+$")
 
 
 class Start(Body):
@@ -122,6 +127,8 @@ def create_app(live=None):
     private = Desk(desk, simulator, key, voice)
     public = os.getenv("PUBLIC_DEMO", str(enabled)).lower() == "true"
     guests = GuestPool(voice) if simulator and token and public else None
+    bot_file = home / "telegram.key"
+    telegram = Telegram.configured(guests, bot_file, secret)
     stop = Event()
     failures = set()
     inbox_epoch = secrets.token_hex(12)
@@ -141,6 +148,7 @@ def create_app(live=None):
         jobs = [("timers", desk.tick, 15)]
         if guests:
             jobs.append(("demo", guests.tick, 15))
+            jobs.append(("telegram", lambda: telegram.flush() if telegram else None, 4))
         if simulator:
             demo.seed(desk, simulator, key)
             for c in desk.store.inbox(private.tenant):
@@ -170,6 +178,7 @@ def create_app(live=None):
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
     app.state.guests = guests
+    app.state.telegram = telegram
 
     @app.middleware("http")
     async def headers(request, call_next):
@@ -305,8 +314,53 @@ def create_app(live=None):
             guests.charge(space, request.method != "GET")
         return space, space.scoped(cid)
 
+    if guests and os.getenv("DATA_KEY"):
+
+        @app.post("/api/ops/telegram/configure", status_code=204)
+        def configure_telegram(body: SealedBot, space: Desk = Depends(authorize)):
+            nonlocal telegram
+            if space is not private:
+                raise HTTPException(403, "Operator access required.")
+            if telegram:
+                raise HTTPException(409, "Telegram already configured.")
+            try:
+                bot = Telegram.open(guests, body.sealed.encode(), secret)
+            except (InvalidToken, ValueError, TypeError):
+                raise HTTPException(400, "Invalid or expired bot configuration.") from None
+            try:
+                with open(
+                    bot_file, "xb", opener=lambda path, flags: os.open(path, flags, 0o600)
+                ) as out:
+                    out.write(body.sealed.encode())
+            except FileExistsError:
+                raise HTTPException(409, "Telegram already configured.") from None
+            telegram = bot
+            app.state.telegram = bot
+            return Response(status_code=204)
+
+    if guests:
+
+        @app.post("/api/chat/telegram")
+        def telegram_link(body: Body, context=Depends(public_case)):
+            if not telegram:
+                raise HTTPException(404, "Telegram disabled.")
+            return telegram.invite(*context)
+
+        @app.post("/api/telegram/webhook", status_code=204)
+        def telegram_update(request: Request, body: dict):
+            if not telegram:
+                raise HTTPException(404, "Telegram disabled.")
+            supplied = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
+            if not hmac.compare_digest(supplied.encode(), telegram.bot.secret.encode()):
+                raise HTTPException(403, "Invalid webhook.")
+            telegram.update(body)
+            return Response(status_code=204)
+
     def chat_view(space, c):
-        return dict(**views.chat(c), languages=space.workflow.policy(c["ndr"]).languages)
+        view = dict(**views.chat(c), languages=space.workflow.policy(c["ndr"]).languages)
+        if telegram and space.sid:
+            view["telegram"] = telegram.status(space, c)
+        return view
 
     @app.get("/api/chat")
     def customer(context=Depends(public_case)):

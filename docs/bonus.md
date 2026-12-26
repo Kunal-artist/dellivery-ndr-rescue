@@ -8,6 +8,21 @@
 4. Choose **New case** and any issue. Before typing, press **Demo voice call**, then **View customer call** within a minute. This simulator shortcut sends the single reminder if needed and rings the linked browser immediately. Select Hindi or Tamil, answer and listen. If autoplay is blocked, press play. Use **1** to continue scheduling in chat, **2** to request an operator or **0** for STOP. Check the timeline. A keypad choice cannot authorize a booking.
 5. In another chat choose हिंदी or தமிழ், or type a native-script request. The agent renders reviewed replies locally. The sandbox verification script checks Devanagari on the return flow and Tamil on the opt-out flow.
 
+## Telegram demo
+
+Choose **New case**, open the customer chat using the arrow beside **Take over** and select **Continue in Telegram** before replying. Follow **Open Telegram** and tap **Start** within five minutes. Use fictional details only. Send `UPI link bhej do` in a cash-unavailable case and confirm with `ஆம், லிங்க் அனுப்புங்கள்`. Watch the same desk timeline. The demo simulates payment and never charges anyone.
+
+Each link pairs one private Telegram chat with one new synthetic case. The bot ignores groups, unpaired text and reused links. Use `/unlink` to disconnect Telegram, or `/stop` to opt out of the case across channels. The web desk can send an operator response and the existing reminder worker can send one reminder. Contact, reset, inactivity limits and server restarts follow the same disposable guest session rules. An uncertain Telegram send disconnects the transport to avoid sending a duplicate. Check the web chat for the current state. Telegram receives the messages you send there and the bot or operator replies. The service keeps the Telegram chat ID in memory only.
+
+### Operator setup
+
+Use a dedicated bot from [BotFather](https://t.me/BotFather). Keep `TELEGRAM_BOT_TOKEN` and `TELEGRAM_BOT_USERNAME` in the local ignored `.env`. Run `python -m scripts.telegram_setup` to verify its name. Set `RESCUE_URL` to your trusted HTTPS deployment origin. Never use an untrusted URL. Choose one setup method.
+
+- Set both bot variables on the public simulator server, restart it and run `python -m scripts.telegram_setup --register`.
+- To configure a running public simulator with persistent storage, run `python -m scripts.telegram_setup --register --provision-from .local/.env.railway` using a private file with that deployment’s `OPS_TOKEN` and `DATA_KEY`. The setup endpoint requires operator authentication and a fresh, encrypted bot configuration. The file `telegram.key` contains ciphertext. The endpoint cannot overwrite it. The data key stays local to the existing operator and deployment.
+
+The setup checks the bot identity and refuses to overwrite a webhook on another host. A bot can have one [webhook](https://core.telegram.org/bots/api#setwebhook) at a time. When moving, check the new host first, remove the old webhook through Telegram, then register on the new origin. Preserve pending updates. For revocation, rotate the token in BotFather and remove the old encrypted configuration on the host before restarting. Keep credentials out of URLs, screenshots and issue reports. Existing deployment variables take precedence over the encrypted file. A missing configuration hides the Telegram control. The private operator desk and evaluation tenants never pair.
+
 ## How silent cases progress
 
 - At 30 minutes the worker sends one reminder. With voice enabled, another 30 minutes of silence triggers one call. The worker checks every 15 seconds. Once the handoff deadline has passed it skips the call. At 90 minutes from opening or 60 minutes after a delayed reminder, whichever is later, silent cases go to the desk.
