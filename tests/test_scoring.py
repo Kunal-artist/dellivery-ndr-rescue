@@ -94,7 +94,7 @@ def test_challenge_cases_balanced_and_unique():
     assert len(set(tuple(row["customer_turns"]) for row in cases)) == 40
 
 
-def test_gold_never_enters_replay_and_errors_keep_private_inputs_out(monkeypatch):
+def test_gold_never_enters_replay_and_errors_keep_private_inputs_out(monkeypatch, tmp_path):
     case = {
         "language": "en",
         "reason_code": "ADDRESS_ISSUE",
@@ -110,7 +110,12 @@ def test_gold_never_enters_replay_and_errors_keep_private_inputs_out(monkeypatch
 
     monkeypatch.setattr(evaluate, "load_cases", lambda suite: [case])
     monkeypatch.setattr(evaluate, "replay", broken)
-    report = evaluate.evaluate("pilot")
+    dest = tmp_path / "verdicts.csv"
+    report = evaluate.evaluate("pilot", case_report=dest)
+    assert dest.read_text().splitlines() == [
+        "row,action_match,exact,failed_checks",
+        "1,0,0,replay_error",
+    ]
     assert set(received[0]) == {"language", "reason_code", "customer_turns"}
     assert "private-canary" not in str(report)
     assert report["failed_checks"] == {"replay_error": 1}

@@ -11,6 +11,19 @@ python scripts/evaluate.py --suite pilot --disable-model
 
 The CLI prints aggregate JSON. A threshold miss or replay error fails the command. Require the recorded exact outcomes on both fixed suites. Running with `--disable-model` requests the rule-only path for a paired comparison.
 
+## Verification on 26 December 2026
+
+The [anonymous pilot results](pilot-results.csv) cover 300 rows in archive order. The first row of the JSONL is row 1. A value of 1 indicates a match. Exact matches require all applicable checks to pass. The local replay produced 300 exact matches across 130 distinct customer-turn sequences, plus 40/40 in the separate challenge suite. These are known test cases. They do not measure performance on unseen conversations.
+
+```sh
+python scripts/evaluate.py --suite pilot --case-report pilot-replay.csv --min-pct 100
+python -m pytest -q tests/test_pilot_pipeline.py tests/test_audit_dialogue.py tests/test_audit_workflow.py
+```
+
+The archive must match SHA-256 `99d973cbcc404796a2636d401522fd0c63b104ad7c20dac363042fd61349bcd2`. If the original release is unavailable, the CSV is a historical record only. The public challenge suite and the two audit test modules can still run independently.
+
+We also ran the [loopback evaluator with an organizer sandbox tenant](tms-contract.md#reproduce-the-live-check). Dropping the first successful booking reply produced two attempts with identical key and body and one external booking event. The corrected address read-back contained the new landmark and house number. The cross-city request produced no change. Prepaid, return and opt-out each produced one matching event. This exercise injected the fault locally. The [restart test](../tests/test_workflow.py) models process loss with a simulated transport.
+
 ## Local stress tests on 22 December 2026
 
 | Check | Evidence |

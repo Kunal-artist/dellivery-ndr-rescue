@@ -44,7 +44,7 @@ The [verifier](../scripts/verify_sandbox.py) checks the HTTPS deployment, revisi
 | Check | Required evidence from the sandbox |
 | --- | --- |
 | Feed | Two distinct pages of 50 records |
-| Reattempt, prepaid, address and RTO | No tracked change before approval. After repeating the final message, exactly one matching event and the expected shipment fields. The address check includes a serviceable PIN and a corrected house number. |
+| Reattempt, prepaid, address and RTO | No tracked change before approval. After repeating the final message, exactly one matching event and the expected shipment fields. The booking confirmation repeats the requested weekday and slot. The address check verifies a serviceable PIN, a separate city, a corrected house number and a replacement landmark without the rejected one. |
 | Cross-city request | No tracked change even after “yes” |
 | STOP | One opt-out, persisted flag and silence on further contact |
 
@@ -54,7 +54,7 @@ To test a lost success response, run a separate check with a local evaluator and
 python -m scripts.verify_sandbox --live --fresh-tenant
 ```
 
-Only this loopback run deliberately discards the first successful reattempt response. It requires a retry to recover the booking and reads back the exact date and slot. Gemini is disabled for this run. Both commands also accept a private disposable `SMOKE_KEY` if you omit `--fresh-tenant`.
+Only this loopback run deliberately discards the first successful reattempt response. It checks that every attempt used the same nonempty idempotency key and identical request bytes, then reads back the exact date, slot and timeline count. Gemini is disabled for this run. Both commands also accept a private disposable `SMOKE_KEY` if you omit `--fresh-tenant`.
 
 For deterministic 429, 500, pagination and rate-limit tests, run `python -m pytest -q tests/test_tms.py`. These use a controlled transport and clock. The browser regression in [demo.spec.ts](../web/guest/demo.spec.ts) covers a different case. When a person sends “हाँ, वापस भेज दें।” again with a new message ID, the desk acknowledges the recorded return and stays resolved. A question still reaches ops. A transport replay of the same ID or an identical retry through the judge API gets no extra reply.
 

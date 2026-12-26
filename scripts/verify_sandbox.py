@@ -27,8 +27,18 @@ class LoseOneReply(httpx.HTTPTransport):
     """Fault after upstream success, before the application receives the result."""
 
     lost = False
+    attempts = 0
+    fingerprint = None
 
     def handle_request(self, request):
+        if request.url.path.endswith("/reattempt"):
+            self.attempts += 1
+            key = request.headers.get("Idempotency-Key")
+            require(key, "Missing booking idempotency key")
+            fingerprint = hashlib.sha256(key.encode() + b"\0" + request.content).digest()
+            if self.fingerprint:
+                require(self.fingerprint == fingerprint, "Booking key or payload changed")
+            self.fingerprint = fingerprint
         response = super().handle_request(request)
         if (
             not self.lost
@@ -126,7 +136,9 @@ def fresh_key(client):
 def verify(key, *, opt_out="STOP", hosted=False, fresh=False):
     require(bool(key) != fresh, "Choose a disposable SMOKE_KEY or --fresh-tenant.")
     today = datetime.now(IST).date()
-    day = (today + timedelta(days=2 if today.weekday() == 5 else 1)).isoformat()
+    target = today + timedelta(days=2 if today.weekday() == 5 else 1)
+    day = target.isoformat()
+    weekday = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday")[target.weekday()]
     transport = None if hosted else LoseOneReply()
     tms = Tms(BASE_URL, transport=transport)
     routes = "/api/eval/conversations"
@@ -134,7 +146,7 @@ def verify(key, *, opt_out="STOP", hosted=False, fresh=False):
         (
             "CUSTOMER_NOT_REACHABLE",
             "en",
-            [day + " evening", "हाँ, डिलीवरी कर दीजिए"],
+            [day + " evening", f"Yes, please book {weekday} evening."],
             "REATTEMPT_SCHEDULED",
         ),
         (
@@ -147,8 +159,9 @@ def verify(key, *, opt_out="STOP", hosted=False, fresh=False):
             "ADDRESS_ISSUE",
             "en",
             [
-                "Flat 8, Demo Road, near Demo Gate, PIN {pin}",
+                "Flat 8, Demo Road, near Demo Gate, {city}, PIN {pin}",
                 "Actually wrong house number, use flat 19",
+                "No, the landmark is Green Tower, not Demo Gate.",
                 "हाँ, पता अपडेट कर दो",
             ],
             "ADDRESS_UPDATED",
@@ -226,7 +239,12 @@ def verify(key, *, opt_out="STOP", hosted=False, fresh=False):
                 reply = api.post(
                     path,
                     json=dict(
-                        text=turn.format(pin=pin, other_city=other_city, other_pin=other_pin)
+                        text=turn.format(
+                            pin=pin,
+                            city=ndr["address"]["city"],
+                            other_city=other_city,
+                            other_pin=other_pin,
+                        )
                     ),
                 )
                 if event == "REVIEW" and index == 1:
@@ -248,6 +266,18 @@ def verify(key, *, opt_out="STOP", hosted=False, fresh=False):
                     require(
                         "Flat 19, Demo Road" in reply.json()["messages"][0]["text"],
                         "Lost street in proposal",
+                    )
+                    require("Demo Gate" in reply.json()["messages"][0]["text"], "Missing landmark")
+                    require(
+                        f"Demo Gate, {ndr['address']['city']}"
+                        not in reply.json()["messages"][0]["text"],
+                        "City in landmark",
+                    )
+                if event == "ADDRESS_UPDATED" and index == 2:
+                    prompt = reply.json()["messages"][0]["text"]
+                    require(
+                        "Green Tower" in prompt and "Demo Gate" not in prompt,
+                        "Rejected landmark retained",
                     )
                 if index == len(turns) - 2 and event not in ("REVIEW", "CUSTOMER_OPTED_OUT"):
                     initial = tms.shipment(key, awb)
@@ -280,8 +310,15 @@ def verify(key, *, opt_out="STOP", hosted=False, fresh=False):
                     "Booking mismatch",
                 )
                 if not hosted:
-                    require(transport.lost, "Fault injection did not run")
-                    print("Dropped the first successful booking response and verified recovery")
+                    require(
+                        transport.lost and transport.attempts >= 2,
+                        "Missing booking replay after fault",
+                    )
+                    print(
+                        "Dropped a successful booking response. Same key and body across",
+                        transport.attempts,
+                        "attempts.",
+                    )
             if event == "PAYMENT_LINK_SENT":
                 require(
                     state.get("payment_mode") == "PREPAID_PENDING" and state.get("payment_link"),
@@ -297,7 +334,7 @@ def verify(key, *, opt_out="STOP", hosted=False, fresh=False):
                     == dict(
                         line1="Flat 19, Demo Road",
                         city=ndr["address"]["city"],
-                        landmark="Demo Gate",
+                        landmark="Green Tower",
                         pincode=pin,
                     ),
                     "Address mismatch",

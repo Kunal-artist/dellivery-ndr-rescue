@@ -227,7 +227,7 @@ def summarize(rows: list[tuple[dict, Verdict]]) -> dict:
     }
 
 
-def evaluate(suite: str) -> dict:
+def evaluate(suite: str, *, case_report: Path | None = None) -> dict:
     cases = load_cases(suite)
     rows = []
     durations = []
@@ -251,6 +251,15 @@ def evaluate(suite: str) -> dict:
             verdict = Verdict(False, ["replay_error"])
         durations.append((perf_counter() - start) * 1000)
         rows.append((case, verdict))
+    if case_report:
+        # One-based input position is enough to reproduce an individual verdict.
+        # No shipment IDs, transcripts, free-text fields or gold data leave the scorer.
+        lines = ["row,action_match,exact,failed_checks"]
+        for i, (_, verdict) in enumerate(rows, 1):
+            lines.append(
+                f"{i},{int(verdict.action_match)},{int(verdict.exact)},{'|'.join(verdict.errors)}"
+            )
+        case_report.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     return {
         "suite": suite,
         "intent_model_disabled": os.getenv("DISABLE_INTENT_MODEL") == "1",
@@ -264,10 +273,11 @@ if __name__ == "__main__":
     parser.add_argument("--suite", choices=["pilot", "challenge"], default="pilot")
     parser.add_argument("--disable-model", action="store_true")
     parser.add_argument("--min-pct", type=float, default=0)
+    parser.add_argument("--case-report", type=Path, help="Write anonymous per-row verdicts to CSV")
     args = parser.parse_args()
     if args.disable_model:
         os.environ["DISABLE_INTENT_MODEL"] = "1"
-    result = evaluate(args.suite)
+    result = evaluate(args.suite, case_report=args.case_report)
     print(json.dumps(result, indent=2))
     if 100 * result["exact"] < args.min_pct * result["cases"] or result["failed_checks"].get(
         "replay_error"

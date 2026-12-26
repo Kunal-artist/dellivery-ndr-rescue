@@ -2,7 +2,7 @@
 
 Recover a failed cash-on-delivery shipment through a multilingual chat. The customer can choose another delivery window, correct an address, switch to prepaid or confirm a return. An operator can take over, send a quick reply or write a delivery clarification, and see exactly what the transport system recorded.
 
-**[Open live demo](https://dellivery-ndr-rescue-production-d0a8cca5.up.railway.app/) · [Try Telegram](#try-telegram) · [Voice settings](https://dellivery-ndr-rescue-production-d0a8cca5.up.railway.app/settings) · [Quick start](#quick-start) · [Architecture](ARCHITECTURE.md) · [Evaluation API](#evaluation-api) · [Verify sandbox writes](docs/tms-contract.md#reproduce-the-live-check) · [Testing](#testing) · [Deployment](docs/release.md) · [Discovery](docs/discovery.md)**
+**[Open live demo](https://dellivery-ndr-rescue-production-d0a8cca5.up.railway.app/) · [Try Telegram](#try-telegram) · [Voice settings](https://dellivery-ndr-rescue-production-d0a8cca5.up.railway.app/settings) · [Quick start](#quick-start) · [Architecture](ARCHITECTURE.md) · [Evaluation API](#evaluation-api) · [Verify sandbox writes](docs/tms-contract.md#reproduce-the-live-check) · [Testing](#testing) · [Deployment](docs/release.md) · [Discovery](docs/discovery.md) · [Two-page PDF](docs/discovery.pdf)**
 
 ![The simulator showing the case inbox, customer chat and shipment history side by side](docs/images/desk.png)
 
@@ -134,7 +134,7 @@ For browser tests, run `npx playwright install chromium` from `web/`, then `npm 
 
 | Evidence | What it checks |
 | --- | --- |
-| [Pilot replay](docs/evaluation.md) | 300 labeled conversations with 130 distinct sequences. Download the [original ZIP](https://github.com/neeraj0786/aiopen-r2-datasets/releases/download/dellivery-v1/dellivery_pack_v1.zip) to `.local/dellivery_pack_v1.zip` and run `python scripts/evaluate.py --suite pilot --min-pct 100`. The loader checks SHA-256. |
+| [Pilot replay](docs/evaluation.md) | [300 anonymous row results](docs/pilot-results.csv) covering 130 distinct sequences. Download the [original ZIP](https://github.com/neeraj0786/aiopen-r2-datasets/releases/download/dellivery-v1/dellivery_pack_v1.zip) to `.local/dellivery_pack_v1.zip` and run `python scripts/evaluate.py --suite pilot --min-pct 100`. The loader checks SHA-256. |
 | [Challenge scenarios](tests/challenge.jsonl) | 40 additional conversations covering changes of mind, escalation and unsafe requests. |
 | [Stress report](docs/december-stress.md) | 119 synthetic conversations with lost write acknowledgements, repeated approvals and 20 recorded provider outcomes. |
 | [Browser checks](docs/desk-checks.md) | Mobile chat, human takeover, inbox refresh, voice controls and reporting. |
@@ -150,6 +150,7 @@ To check real sandbox writes separately, follow the [disposable tenant walkthrou
 | Dec 21–22, 2026 | Codex assisted with scoping, Python and React implementation, local dialogue rules and integration tests. Gemini was used for optional structured intent hints. | Checked sandbox receipts, replayed labeled conversations and exercised dropped responses. |
 | Dec 23 | Codex helped construct synthetic stress cases and diagnose failures. The [Gemini experiment](docs/december-stress.md) used 20 live probes. | Recorded hints are replayable offline. Cases targeted corrections, ambiguity and unsafe instructions. |
 | Dec 24–25 | Codex helped fix multilingual approvals and operator handoff, implement disposable demo desks, update documentation and run release checks. | Tested separate browser sessions, consent, opt-out, deployment protections and TMS timelines. |
+| Dec 26 | Codex assisted with external audit follow-up. | Added multilingual confirmation and operator handback regressions, read back the corrected landmark and checked lost-response recovery against the organizer sandbox. |
 | Dec 26 | Codex assisted with optional Telegram pairing, deployment and submission checks. | Verified Telegram pairing and a prepaid demo on a real device. Tested trial-call consent, credential isolation and uncertain responses with intercepted Twilio requests. |
 
 At runtime, Gemini is optional. The public demo never calls it. On configured desks the classifier receives a restricted, masked vocabulary. Application code decides whether to ask for consent and whether to write. See the [privacy and quota controls](docs/runbook.md#gemini).

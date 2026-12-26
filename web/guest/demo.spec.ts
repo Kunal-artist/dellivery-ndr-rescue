@@ -11,7 +11,10 @@ test('two fresh browsers get private desks, anonymous access and independent cha
   browser,
   baseURL,
 }) => {
-  const second = await browser.newContext({ baseURL, viewport: { width: 320, height: 760 } });
+  const second = await browser.newContext({
+    baseURL,
+    viewport: { width: 320, height: 760 },
+  });
   const other = await second.newPage();
   const errors: string[] = [];
   for (const p of [page, other]) {
@@ -115,7 +118,8 @@ test('repeating Hindi return consent acknowledges the return without an ops case
 });
 
 test('customer can create a private Telegram invite on a new demo', async ({ page, context }) => {
-  test.skip(!!process.env.DEMO_ORIGIN, 'Live bot credentials are optional');
+  const bot = process.env.DEMO_ORIGIN ? process.env.DEMO_BOT_USERNAME : 'NdrExampleBot';
+  test.skip(!bot, 'Live bot credentials are optional');
   await page.goto('/');
   await create(page, 'Order refused');
   const opened = context.waitForEvent('page');
@@ -124,7 +128,8 @@ test('customer can create a private Telegram invite on a new demo', async ({ pag
   await chat.setViewportSize({ width: 360, height: 740 });
   await chat.getByRole('button', { name: 'Continue in Telegram' }).click();
   const link = chat.getByRole('link', { name: 'Open Telegram' });
-  await expect(link).toHaveAttribute('href', /^https:\/\/t\.me\/NdrExampleBot\?start=[\w-]{32}$/);
+  await expect(link).toHaveAttribute('href', /^https:\/\/t\.me\/\w+\?start=[\w-]{32}$/);
+  expect(new URL((await link.getAttribute('href'))!).pathname).toBe('/' + bot);
   await expect(link).toHaveAttribute('rel', 'noreferrer');
   expect(
     await chat.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
@@ -132,4 +137,46 @@ test('customer can create a private Telegram invite on a new demo', async ({ pag
   await chat.getByPlaceholder('Message').fill('return it');
   await chat.getByRole('button', { name: 'Send message' }).click();
   await expect(link).toHaveCount(0);
+});
+
+test('complaint, operator handback and landmark correction protect the written outcome', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const input = page.getByPlaceholder('Reply as customer…');
+  const send = async (text: string) => {
+    await input.fill(text);
+    await input.press('Enter');
+    await expect(page.locator('.delivery')).toHaveCount(0);
+  };
+  const last = page.locator('.bubble').last();
+  const writes = page.locator('.operation.verified');
+  await create(page, 'Order refused');
+  await send('You idiots, I want a human now!');
+  await expect(page.locator('.info')).toContainText('Handed to operations');
+  await page.getByRole('button', { name: 'Take over' }).click();
+  await page.getByRole('button', { name: 'Write a reply' }).click();
+  const reply = page.getByLabel('Operator reply');
+  await reply.fill('I can help. Would you like this parcel returned?');
+  await reply.press('Enter');
+  await expect(last).toContainText('parcel returned');
+  await page.getByRole('button', { name: 'Hand back' }).click();
+  await send('Yes, please.');
+  await expect(last).toContainText('return');
+  await expect(writes).toHaveCount(0);
+  await send('Return it to sender.');
+  await expect(page.locator('.info .pending')).toContainText('Awaiting confirmation');
+  await send('Yes');
+  await expect(writes).toHaveCount(1);
+  await create(page, 'Address issue');
+  await send('Flat 4, 19 Paper Lane, near the blue clock, PIN 000000');
+  await expect(last).toContainText('valid six-digit PIN');
+  await send('560001');
+  await expect(last).toContainText('blue clock');
+  await send('No, the landmark is green tower, not blue clock.');
+  await expect(last).toContainText('near green tower, PIN 560001');
+  await expect(last).not.toContainText('blue clock');
+  await expect(writes).toHaveCount(0);
+  await send('yes');
+  await expect(writes).toHaveCount(1);
 });
