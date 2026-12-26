@@ -6,6 +6,7 @@ import {
   Mail,
   Zap,
   ChartNoAxesColumn,
+  Settings,
   Funnel,
   Plus,
   Search,
@@ -19,6 +20,8 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useDelivery, usePoll, SyncStatus } from './sync';
+import { TelegramLogo, TelegramDemo } from './Telegram';
+import { SettingsPage } from './Settings';
 import { Activity } from './Activity';
 import { Customer } from './Chat';
 import { Workspace } from './Workspace';
@@ -40,6 +43,7 @@ import {
 } from './data';
 import './styles.css';
 import './activity.css';
+import './integrations.css';
 
 const tabs = ['Inbox', 'Activity', 'Analytics'];
 const icons = [Mail, Zap, ChartNoAxesColumn];
@@ -359,12 +363,31 @@ function App() {
               </button>
             );
           })}
+          <a
+            href={location.pathname === '/operator' ? '/settings#operator' : '/settings'}
+            className="settings-link"
+            title="Settings"
+            aria-label="Settings"
+          >
+            <Settings size={18} />
+          </a>
         </div>
         <div className="mode">
           <span>{guest ? 'Private demo' : inbox.demo ? 'Simulator' : 'TMS live'}</span>
           <SyncStatus state={feed} />
         </div>
         <div className="tools">
+          {guest && inbox.telegram && (
+            <button
+              className="tg-trigger"
+              title="Try Telegram"
+              aria-label="Try Telegram"
+              onClick={() => setPopup('Try Telegram')}
+            >
+              <TelegramLogo size={20} />
+              <span>Try Telegram</span>
+            </button>
+          )}
           <button
             onClick={() => setPopup('Filters')}
             title="Filters"
@@ -520,12 +543,26 @@ function App() {
       </main>
       <dialog ref={dialog} aria-labelledby="dialog-title" onClose={() => setPopup('')}>
         <header>
-          <h2 id="dialog-title">{popup}</h2>
+          <h2 id="dialog-title">
+            {popup === 'Try Telegram' && <TelegramLogo size={23} />} {popup}
+          </h2>
           <button aria-label="Close" onClick={() => dialog.current?.close()}>
             <X />
           </button>
         </header>
-        {popup === 'Filters' ? (
+        {popup === 'Try Telegram' ? (
+          <TelegramDemo
+            detail={detail?.id === id ? detail : undefined}
+            close={() => dialog.current?.close()}
+            select={(cid) => {
+              setFilters(blank);
+              setTab(0);
+              setQuery('');
+              feed.refresh();
+              select(cid);
+            }}
+          />
+        ) : popup === 'Filters' ? (
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -587,5 +624,11 @@ function App() {
   );
 }
 createRoot(document.getElementById('root')!).render(
-  location.pathname === '/chat' ? <Customer /> : <Entry />,
+  location.pathname === '/settings' ? (
+    <SettingsPage />
+  ) : location.pathname === '/chat' ? (
+    <Customer />
+  ) : (
+    <Entry />
+  ),
 );

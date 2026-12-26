@@ -26,6 +26,7 @@ export type Inbox = {
   cases: Item[];
   demo: boolean;
   voice?: boolean;
+  telegram?: boolean;
   templates: Record<string, string>;
   warnings: string[];
 };
@@ -47,6 +48,7 @@ export type Chat = {
   brand: string;
 };
 export type Detail = Item & {
+  telegram?: Chat['telegram'];
   call?: VoiceCall | null;
   can_ring?: boolean;
   templates: Record<string, string>;

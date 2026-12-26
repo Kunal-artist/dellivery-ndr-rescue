@@ -187,12 +187,18 @@ def create_app(live=None):
     @app.middleware("http")
     async def headers(request, call_next):
         response = await call_next(request)
+        # The standalone settings page can talk directly to Twilio, never our API.
+        connections = (
+            "https://api.twilio.com/2010-04-01/Accounts/"
+            if request.url.path == "/settings"
+            else "'self'"
+        )
         response.headers.update(
             {
                 "Referrer-Policy": "no-referrer",
                 "X-Content-Type-Options": "nosniff",
                 "Cache-Control": "no-store",
-                "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'",
+                "Content-Security-Policy": f"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; connect-src {connections}",
             }
         )
         return response
@@ -389,7 +395,9 @@ def create_app(live=None):
         warnings = sorted(failures & {"demo"} if space.sid else failures - {"demo"})
         store = space.workflow.store
         count, version = store.inbox_revision(space.tenant)
-        tag = f'W/"{inbox_epoch}-{space.sid}-{count}-{version}-{"-".join(warnings)}"'
+        tag = (
+            f'W/"{inbox_epoch}-{space.sid}-{count}-{version}-{bool(telegram)}-{"-".join(warnings)}"'
+        )
         response.headers["ETag"] = tag
         if request.headers.get("If-None-Match") == tag:
             return Response(status_code=304, headers={"ETag": tag})
@@ -397,6 +405,7 @@ def create_app(live=None):
             cases=[views.summary(c) for c in store.inbox(space.tenant)],
             demo=bool(space.simulator),
             voice=space.voice,
+            telegram=bool(space.sid and telegram),
             templates={k: v[0] for k, v in HUMAN.items()},
             warnings=warnings,
         )
@@ -425,6 +434,8 @@ def create_app(live=None):
         c = space.scoped(cid)
         history = space.workflow.store.shipment_cases(space.tenant, c["ndr"]["awb"])
         detail = views.detail(c, space.chat_link(cid), history)
+        if telegram and space.sid:
+            detail["telegram"] = telegram.status(space, c)
         detail["can_ring"] = bool(space.simulator and space.voice and space.workflow.can_call(c))
         return detail
 
@@ -459,6 +470,7 @@ def create_app(live=None):
         app.mount("/assets", StaticFiles(directory=DIST / "assets"))
 
     @app.get("/")
+    @app.get("/settings")
     @app.get("/operator")
     @app.get("/chat")
     def web():

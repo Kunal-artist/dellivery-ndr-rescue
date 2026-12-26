@@ -141,7 +141,12 @@ class Telegram:
         if self.status(space, space.scoped(case[1])) != "available":
             return None
         with self.lock:
-            if chat in self.chats or any(b.case == case for b in self.chats.values()):
+            # A fresh, explicit Start switches cases. Delayed updates from the old
+            # binding must never authorize a change on the new shipment.
+            current = self.chats.get(chat)
+            if (current and uid <= current.last_update) or any(
+                b.case == case for b in self.chats.values()
+            ):
                 return None
             binding = Connection(case, uid, uid)
             self.chats[chat] = binding
@@ -232,6 +237,7 @@ class Telegram:
                         text,
                         client_id=f"telegram_{uid}",
                         expected_version=binding.version,
+                        channel="Telegram",
                     )
                 except Blocked:
                     # A newer web proposal must reach Telegram before it can be confirmed.

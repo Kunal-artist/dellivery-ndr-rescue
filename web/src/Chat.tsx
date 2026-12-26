@@ -1,8 +1,9 @@
 import { Voice } from './Voice';
-import { Languages, Send, Check } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { Languages } from 'lucide-react';
+import { useEffect, useRef } from 'react';
 import { usePoll, useDelivery, DeliveryStatus, type Delivery } from './sync';
-import { api, closed, dateLabel, fmt, states, type Chat, type Msg } from './data';
+import { TelegramLink } from './Telegram';
+import { closed, dateLabel, fmt, states, type Chat, type Msg } from './data';
 
 export function Transcript({ messages }: { messages: Msg[] }) {
   const end = useRef<HTMLDivElement>(null);
@@ -123,60 +124,6 @@ const stopHelp: Record<string, string> = {
   hi: 'संदेश बंद करने के लिए STOP लिखें।',
   ta: 'செய்திகளை நிறுத்த STOP என அனுப்பவும்.',
 };
-function TelegramLink({ token, state }: { token: string; state: Chat['telegram'] }) {
-  const [link, setLink] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
-  useEffect(() => {
-    if (!link) return;
-    const timeout = window.setTimeout(() => setLink(''), 295000);
-    return () => window.clearTimeout(timeout);
-  }, [link]);
-  async function connect() {
-    setBusy(true);
-    setError(false);
-    try {
-      const { url } = await api<{ url: string }>('chat/telegram', {}, token);
-      if (!/^https:\/\/t\.me\/[\w]+\?start=[\w-]+$/.test(url)) throw Error();
-      setLink(url);
-    } catch {
-      setError(true);
-    } finally {
-      setBusy(false);
-    }
-  }
-  if (state === 'connected')
-    return (
-      <div className="telegram" role="status">
-        <Check size={15} />
-        Telegram connected · Send /unlink to disconnect
-      </div>
-    );
-  return (
-    <div className="telegram">
-      {link ? (
-        <>
-          <a href={link} target="_blank" rel="noreferrer">
-            <Send size={16} />
-            Open Telegram
-          </a>
-          <small>Tap Start within 5 minutes. Keep this link private.</small>
-        </>
-      ) : (
-        <>
-          <button onClick={connect} disabled={busy}>
-            <Send size={16} />
-            {busy ? 'Creating link…' : 'Continue in Telegram'}
-          </button>
-          <small role={error ? 'alert' : undefined}>
-            {error ? 'Could not create link. Please retry.' : 'Demo only · Use fictional details'}
-          </small>
-        </>
-      )}
-    </div>
-  );
-}
-
 export function Customer() {
   const token = location.hash.slice(1);
   const poll = usePoll<Chat>('chat', token);

@@ -2,9 +2,26 @@
 
 Recover a failed cash-on-delivery shipment through a multilingual chat. The customer can choose another delivery window, correct an address, switch to prepaid or confirm a return. An operator can take over, send a quick reply or write a delivery clarification, and see exactly what the transport system recorded.
 
-**[Open live demo](https://dellivery-ndr-rescue-production-d0a8cca5.up.railway.app/) · [Quick start](#quick-start) · [Architecture](ARCHITECTURE.md) · [Evaluation API](#evaluation-api) · [Verify sandbox writes](docs/tms-contract.md#reproduce-the-live-check) · [Testing](#testing) · [Deployment](docs/release.md) · [Discovery](docs/discovery.md)**
+**[Open live demo](https://dellivery-ndr-rescue-production-d0a8cca5.up.railway.app/) · [Try Telegram](#try-telegram) · [Voice settings](https://dellivery-ndr-rescue-production-d0a8cca5.up.railway.app/settings) · [Quick start](#quick-start) · [Architecture](ARCHITECTURE.md) · [Evaluation API](#evaluation-api) · [Verify sandbox writes](docs/tms-contract.md#reproduce-the-live-check) · [Testing](#testing) · [Deployment](docs/release.md) · [Discovery](docs/discovery.md)**
 
 ![The simulator showing the case inbox, customer chat and shipment history side by side](docs/images/desk.png)
+
+## Try Telegram
+
+1. Open the [live desk](https://dellivery-ndr-rescue-production-d0a8cca5.up.railway.app/) and choose **Try Telegram** <img src="web/src/telegram.svg" width="17" alt="Telegram logo"> in the header. On mobile, look for the blue paper plane.
+2. Choose **Cash unavailable → Create case and link → Open Telegram**. Press **Start** within five minutes. A new invitation switches the bot to that shipment.
+3. Send **UPI link bhej do**. Check the proposed change on the desk, then confirm with **हाँ, लिंक भेज दो**. Telegram replies are marked in the timeline. The demo records one simulated prepaid change and never collects money.
+
+Use fictional details. Start from the desk so the bot can identify the shipment. Never share the private link. Send `/unlink` to disconnect or `STOP` to opt out. See [pairing and privacy](docs/bonus.md#telegram-demo).
+
+## Test voice
+
+The desk's **Demo voice call** rings the browser in English, Hinglish, Hindi or Tamil. It needs no account. To test the provider, open the **Settings** gear or [Twilio Voice settings](https://dellivery-ndr-rescue-production-d0a8cca5.up.railway.app/settings).
+
+- **API simulation** uses your own [Twilio test credentials](https://www.twilio.com/docs/iam/test-credentials) and fixed numbers. No phone rings. Some accounts lack test credentials.
+- **Trial call** requires a dedicated active trial, a Twilio caller number and your own verified phone. You must consent before requesting a real 30-second maximum reminder. Trial minutes and regional restrictions apply.
+
+The settings page sends requests directly from your browser to Twilio. The desk receives no credentials or phone numbers from this form. Use a trusted device, decline password saving and never enter production credentials. A provider receipt confirms acceptance only. Check your phone or Twilio log for delivery. [Voice testing details](docs/bonus.md#voice-settings)
 
 ## Test logins
 
@@ -36,7 +53,7 @@ The chat follows English, Hinglish, Hindi and Tamil. **Activity** shows outcomes
 | Conversation | English, Hinglish, Hindi and Tamil, corrections, confirmations, STOP and escalation | Browser chat with reviewed replies. No WhatsApp account required. |
 | Recovery | Retry slot, address and landmark, prepaid request, return and opt-out | A prepaid request records link issuance. It cannot prove payment. |
 | Operations | Search, filters, timeline, manual replies, reporting and editable cost assumptions | A disputed completed instruction goes to dispatch for verification. |
-| Coverage and voice | PIN checks, one reminder and multilingual in-browser voice with keypad | Demo PINs are fixtures. A [Twilio trial](docs/bonus.md) needs separate consent and setup. No carrier call is made by the demo. |
+| Coverage and voice | PIN checks, one reminder and multilingual in-browser voice with keypad | Demo PINs are fixtures. The browser demo never dials a phone. A manual carrier test in Settings requires the reviewer's own Twilio trial and consent. |
 | Brand settings | Per-brand tone, language and action restrictions on configured desks and evaluator | Guest sessions use the standard policy and local language processing. |
 
 ## Quick start
@@ -133,7 +150,7 @@ To check real sandbox writes separately, follow the [disposable tenant walkthrou
 | Dec 21–22, 2026 | Codex assisted with scoping, Python and React implementation, local dialogue rules and integration tests. Gemini was used for optional structured intent hints. | Checked sandbox receipts, replayed labeled conversations and exercised dropped responses. |
 | Dec 23 | Codex helped construct synthetic stress cases and diagnose failures. The [Gemini experiment](docs/december-stress.md) used 20 live probes. | Recorded hints are replayable offline. Cases targeted corrections, ambiguity and unsafe instructions. |
 | Dec 24–25 | Codex helped fix multilingual approvals and operator handoff, implement disposable demo desks, update documentation and run release checks. | Tested separate browser sessions, consent, opt-out, deployment protections and TMS timelines. |
-| Dec 26 | Codex assisted with optional Telegram pairing, deployment and submission checks. | Tested private invitations, replay protection, stale confirmations, takeover and STOP with a simulated provider. |
+| Dec 26 | Codex assisted with optional Telegram pairing, deployment and submission checks. | Verified Telegram pairing and a prepaid demo on a real device. Tested trial-call consent, credential isolation and uncertain responses with intercepted Twilio requests. |
 
 At runtime, Gemini is optional. The public demo never calls it. On configured desks the classifier receives a restricted, masked vocabulary. Application code decides whether to ask for consent and whether to write. See the [privacy and quota controls](docs/runbook.md#gemini).
 
@@ -141,4 +158,4 @@ At runtime, Gemini is optional. The public demo never calls it. On configured de
 
 [GitHub Actions](.github/workflows/verify.yml) checks repository history, dependencies, formatting, application behavior, browser flows and the Docker image. A push to `main` also checks the pilot archive. If the organizer’s link returns 404, CI reports the missing replay and blocks configured releases. Railway watches the main branch and waits for CI. The separate Render deployment job is optional. See the [release guide](docs/release.md) for the CI gates, hosting choices and rollback.
 
-This pilot uses one application process and a persistent writable volume. Restarting with ephemeral storage can lose opt-outs, quota reservations and unfinished work. The customer channel is a WhatsApp-style web chat. Carrier calls require a separately configured trial. Review [operator access, retention and incident handling](docs/runbook.md) before handling real customer data.
+This pilot uses one application process and a persistent writable volume. Restarting with ephemeral storage can lose opt-outs, quota reservations and unfinished work. Customers use web chat or an opt-in Telegram demo. Settings tests are independent of the optional server-side reminder for one approved trial device. Review [operator access, retention and incident handling](docs/runbook.md) before handling real customer data.

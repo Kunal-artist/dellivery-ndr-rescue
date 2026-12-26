@@ -242,3 +242,19 @@ def test_shared_host_keeps_private_state_out_of_releases(tmp_path, monkeypatch):
     (state / "service.env").unlink()
     with pytest.raises(SystemExit, match="Restore"):
         configure(root)
+
+
+def test_twilio_permission_is_scoped_to_isolated_settings(tmp_path, monkeypatch):
+    monkeypatch.setenv("RESCUE_HOME", str(tmp_path))
+    monkeypatch.setenv("TMS_API_KEY", "")
+    if not (DIST / "index.html").is_file():
+        pytest.skip("Build frontend first.")
+    with TestClient(create_app()) as client:
+        for path in ("/", "/chat", "/operator", "/settings"):
+            response = client.get(path)
+            assert response.status_code == 200
+            policy = response.headers["content-security-policy"]
+            assert ("https://api.twilio.com/2010-04-01/Accounts/" in policy) == (
+                path == "/settings"
+            )
+            assert "form-action 'none'" in policy and "base-uri 'none'" in policy

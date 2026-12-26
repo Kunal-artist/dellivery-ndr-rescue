@@ -6,7 +6,7 @@ The [discovery note](discovery.md) defines the business targets. The [public rep
 
 1. Open the root in a private window. Choose **New case → Cash unavailable**. Send `UPI link bhej do`, then `ஆம், லிங்க் அனுப்புங்கள்`. Show the proposal before confirmation and a single simulator receipt afterwards.
 2. Create an **Order refused** case. Send `वापस भेज दीजिए`, then `हाँ, वापस भेज दें।` twice. Check one receipt. Ask a question to open an operator follow-up. Take over and send a delivery clarification.
-3. Open a new customer chat. Use [Telegram](bonus.md#telegram-demo) if configured, or demonstrate the in-app voice reminder. Show STOP and the disabled composer after refresh.
+3. Choose **Try Telegram** and start a [linked demo](bonus.md#telegram-demo). Demonstrate the in-app voice reminder on a separate fresh case. The Settings gear offers an optional [Twilio test](bonus.md#voice-settings) with reviewer-owned credentials. Show STOP and the disabled composer after refresh.
 4. Contrast the isolated demo with the [live sandbox verifier](tms-contract.md#reproduce-the-live-check). Explain the durable operation key, forced response loss and independent timeline read-back. Never display tenant credentials.
 5. Open Activity and Analytics. Explain the difference between a verified change and a delivered parcel. Show [pilot replay and cost assumptions](evaluation.md). Use the [discovery scorecard](discovery.md) for the week-one rollout discussion.
 

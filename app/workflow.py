@@ -60,7 +60,7 @@ def event(case, at, label, detail=""):
     case["timeline"].append(dict(at=at, label=label, detail=detail))
 
 
-def message(case, at, actor, text, client_id=None):
+def message(case, at, actor, text, client_id=None, channel=""):
     if text:
         case["messages"].append(dict(at=at, actor=actor, text=text))
         if client_id:
@@ -71,6 +71,7 @@ def message(case, at, actor, text, client_id=None):
             {"agent": "Agent replied", "ops": "Operator replied", "customer": "Customer replied"}[
                 actor
             ],
+            channel,
         )
 
 
@@ -245,7 +246,7 @@ class Workflow:
     def _blocked(self, c):
         return self.store.suppressed(c["tenant"], c["contact"])
 
-    def receive(self, cid, text, *, client_id=None, expected_version=None):
+    def receive(self, cid, text, *, client_id=None, expected_version=None, channel=""):
         with self._lock(self.store.read(cid)["contact"]):
             c = self.store.read(cid)
             now = self.clock()
@@ -287,18 +288,18 @@ class Workflow:
                 ):
                     lang = detect(dialogue.clean(text).lower(), c["state"]["lang"])
                     c["state"]["lang"] = lang
-                    message(c, now, "customer", text, client_id)
+                    message(c, now, "customer", text, client_id, channel)
                     reply = say(lang, "already_recorded")
                     message(c, now, "agent", reply)
                     self.store.save(c)
                     return [reply]
                 if dialogue.acknowledgement(text, c["outcome"], allow_instruction=not client_id):
-                    message(c, now, "customer", text, client_id)
+                    message(c, now, "customer", text, client_id, channel)
                     self.store.save(c)
                     return []
             end_call(c, now)
             c["replied"] = True
-            message(c, now, "customer", text, client_id)
+            message(c, now, "customer", text, client_id, channel)
             if not stop and c["status"] != "active":
                 if c["status"] in ("human", "needs_ops", "resolved"):
                     c["state"]["lang"] = detect(dialogue.clean(text).lower(), c["state"]["lang"])

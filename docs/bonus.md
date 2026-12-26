@@ -10,9 +10,9 @@
 
 ## Telegram demo
 
-Choose **New case**, open the customer chat using the arrow beside **Take over** and select **Continue in Telegram** before replying. Follow **Open Telegram** and tap **Start** within five minutes. Use fictional details only. Send `UPI link bhej do` in a cash-unavailable case and confirm with `ஆம், லிங்க் அனுப்புங்கள்`. Watch the same desk timeline. The demo simulates payment and never charges anyone.
+Choose **Try Telegram** in the inbox header. Create a case and link, or link the selected fresh case. Customers can also open the web chat and select **Continue in Telegram** before replying. Follow **Open Telegram** and tap **Start** within five minutes. Use fictional details only. Send `UPI link bhej do` in a cash-unavailable case and confirm with `ஆம், லிங்க் அனுப்புங்கள்`. Watch the same desk timeline. The demo simulates payment and never charges anyone.
 
-Each link pairs one private Telegram chat with one new synthetic case. The bot ignores groups, unpaired text and reused links. Use `/unlink` to disconnect Telegram, or `/stop` to opt out of the case across channels. The web desk can send an operator response and the existing reminder worker can send one reminder. Contact, reset, inactivity limits and server restarts follow the same disposable guest session rules. An uncertain Telegram send disconnects the transport to avoid sending a duplicate. Check the web chat for the current state. Telegram receives the messages you send there and the bot or operator replies. The service keeps the Telegram chat ID in memory only.
+Each link pairs one private Telegram chat with one new synthetic case. Pressing Start on a new invitation switches the bot to that case. Earlier messages stay in their original timeline. The Connected badge indicates an active pairing. The Telegram badge on individual customer replies records their source after disconnection. The [Telegram logo](https://telegram.org/press#telegram-logos) identifies the channel. The bot ignores groups, unpaired text and reused links. Use `/unlink` to disconnect Telegram, or `/stop` to opt out of the case across channels. The web desk can send an operator response and the existing reminder worker can send one reminder. Contact, reset, inactivity limits and server restarts follow the same disposable guest session rules. An uncertain Telegram send disconnects the transport to avoid sending a duplicate. Check the web chat for the current state. Telegram receives the messages you send there and the bot or operator replies. The service keeps the Telegram chat ID in memory only.
 
 ### Operator setup
 
@@ -29,6 +29,14 @@ The setup checks the bot identity and refuses to overwrite a webhook on another 
 - In-app voice defaults on for synthetic cases. The customer's chat must be open or opened while ringing. There is no background push, microphone capture or recording. Ringing lasts 60 seconds. Answering allows three minutes for a selection. A missed or declined call does not count as a refusal or a rescue.
 - A message, STOP, takeover or newer attempt interrupts the browser call. STOP goes through normal durable TMS suppression. A phone request already sent to a carrier cannot be recalled here. A delayed or lost phone acknowledgement cannot trigger a second phone request.
 - With a live desk key, voice defaults off. Enable only for a sandbox or after approval of the contact policy, consent and timing. The live switch enables in-app calls for eligible silent cases across that desk tenant. Separate evaluation tenants never ring. Set `ENABLE_VOICE=false` to disable new calls.
+
+## Voice settings
+
+Open `/settings` using the gear in the desk. These tests are independent of shipments, timers, metrics and the server-side carrier account. The form sends authenticated requests directly to Twilio over HTTPS, clears its inputs on submission and never writes credentials to storage. The settings document restricts browser connections to the Twilio Accounts API path. It rejects redirects and does not automatically retry. Credentials are still accessible to the browser during testing. Use only a trusted browser and a dedicated non-production account.
+
+- **API simulation** submits [Twilio's test caller number](https://www.twilio.com/docs/iam/test-credentials) and a fixed example destination. Supply a Test Account SID and Test Auth Token. The new Twilio console may not provide these.
+- **Trial call** checks that the supplied SID belongs to an active Trial account. Use a voice-enabled Twilio number and your own [verified destination](https://www.twilio.com/docs/usage/trials/try-out-voice). Twilio enforces verification and regional restrictions. The form requires explicit consent. Each submission requests one real call with a fixed message, a 20-second ring timeout and a 30-second duration limit. A region or trial restriction may prevent the call. For India, use an international caller number.
+- If a response is missing, check your provider log before requesting another call. An accepted request alone does not establish that the phone rang. Automated browser tests use intercepted provider requests, with no external call.
 
 ## Optional trial call to one phone
 

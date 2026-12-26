@@ -30,6 +30,8 @@ The configured desk uses a simulator when no TMS key is set. With a key it uses 
 
 The optional [Telegram adapter](app/telegram.py) pairs a private chat with one fresh simulator case using a five-minute, single-use invitation. The operator and customer share one consent version. The adapter checks Telegram's webhook secret, ignores duplicate updates and relays operator and reminder messages. Bindings expire with the guest workspace and are held only in memory. The [setup guide](docs/bonus.md#telegram-demo) describes host secrets and opt-out.
 
+The [voice settings page](web/src/Settings.tsx) is a separate browser document. Its connection policy allows the Twilio Accounts REST path and excludes the desk API. A direct browser request uses the reviewer's own test credentials for a simulation, or checks an active trial account and consent before a manual real call. These requests do not alter shipment state or enable server reminders. The desk, chat and evaluator retain their same-origin connection policy.
+
 ## One failed delivery
 
 1. **Ingest.** The [client](app/tms.py) pages through open NDRs and observes the per-key limit of 30 requests per minute. The workflow stores the cursor, deduplicates by tenant and NDR ID and checks existing opt-outs. A newer attempt retires stale proposals.

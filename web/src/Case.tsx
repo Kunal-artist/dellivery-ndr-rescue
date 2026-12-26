@@ -1,3 +1,4 @@
+import { TelegramLogo } from './Telegram';
 import { useState } from 'react';
 import { PhoneCall, ArrowLeft, Check, Copy, ExternalLink, Info, X } from 'lucide-react';
 import {
@@ -23,10 +24,16 @@ function Events({ events }: { events: Detail['timeline'] }) {
           className={/rejected|unavailable|lost|needed|not served/i.test(label) ? 'attention' : ''}
         >
           <b>{label}</b>
+          {detail === 'Telegram' && (
+            <span className="tg-badge">
+              <TelegramLogo size={14} />
+              Telegram
+            </span>
+          )}
           <small>
             {dateLabel(at) !== 'Today' && dateLabel(at) + ', '}
             {fmt(at)}
-            {detail && ' · ' + (outcomes[detail] || detail)}
+            {detail && detail !== 'Telegram' && ' · ' + (outcomes[detail] || detail)}
           </small>
         </li>
       ))}
@@ -102,7 +109,15 @@ export function Information({ data: c, demo }: { data: Detail; demo: boolean }) 
   ];
   return (
     <aside className="info">
-      <h2>Shipment timeline</h2>
+      <h2>
+        Shipment timeline{' '}
+        {c.telegram === 'connected' && (
+          <span className="tg-badge">
+            <TelegramLogo size={14} />
+            Connected
+          </span>
+        )}
+      </h2>
       {c.dispatch_review && ['needs_ops', 'human'].includes(c.status) && (
         <div className="operation uncertain">
           Check the previous attempt with dispatch before contacting the customer. Automatic booking

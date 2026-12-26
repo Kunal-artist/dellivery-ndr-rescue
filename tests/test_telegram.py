@@ -87,7 +87,12 @@ def test_telegram_consent_session_and_exactly_once(linked):
     t.update(5, "return it", identity=32)
     assert len(t.sent) == 1 and t.sent[0][0] == 21
     assert t.client.get("/api/chat", headers=t.chat).json()["telegram"] == "connected"
+    assert t.client.get("/api/ops", headers=t.owner).json()["telegram"] is True
+    assert t.read()["telegram"] == "connected"
     t.update(6, "वापस भेज दीजिए")
+    assert any(
+        e["label"] == "Customer replied" and e["detail"] == "Telegram" for e in t.read()["timeline"]
+    )
     assert not t.read()["operations"]
     t.update(7, "हाँ, वापस भेज दें।")
     before = t.read()
@@ -258,3 +263,27 @@ def test_provision_needs_both_secrets_and_survives_restart(tmp_path, monkeypatch
             ).status_code
             == 204
         )
+
+
+def test_telegram_switches_only_with_a_newer_private_invite(linked):
+    t = linked
+    t.update(5, t.issue())
+    other = t.client.post("/api/ops", headers=t.owner, json={"reason": "COD_NOT_READY"}).json()[
+        "id"
+    ]
+    path = "/api/ops/" + other
+    token = t.client.get(path, headers=t.owner).json()["token"]
+
+    def invite():
+        url = t.client.post(
+            "/api/chat/telegram", headers={"Authorization": "Bearer " + token}, json={}
+        ).json()["url"]
+        return "/start " + url.split("=")[1]
+
+    t.update(4, invite())
+    assert t.read()["telegram"] == "connected"
+    t.update(6, invite())
+    assert t.read()["telegram"] != "connected"
+    t.update(7, "pay online")
+    assert not t.read()["replied"]
+    assert t.client.get(path, headers=t.owner).json()["proposal"]["action"] == "prepaid"
