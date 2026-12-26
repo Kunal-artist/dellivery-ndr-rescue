@@ -149,3 +149,30 @@ def test_guest_capability_cannot_be_rebuilt_from_a_chat_link(guest_app, monkeypa
     assert guest.workflow.gemini is None and guest.workflow.trial_phone is None
     assert client.delete("/api/demo", headers=operator).status_code == 204
     assert session(client) != operator
+
+
+def test_weekend_seed_preserves_bookings_without_sunday_deliveries():
+    from datetime import datetime, date
+    from app import demo
+    from app.guests import MemoryStore
+    from app.workflow import IST, Workflow
+
+    for moment in ("2026-12-26T19:00", "2026-12-27T00:02", "2026-12-27T01:35"):
+        now = datetime.fromisoformat(moment).replace(tzinfo=IST).timestamp()
+        sim = Simulator([])
+        tms = Tms("https://simulator.test", sim.transport, limit=None)
+        try:
+            workflow = Workflow(MemoryStore(), tms, lambda: now)
+            demo.seed(workflow, sim, "weekend")
+            booked = [
+                row
+                for row in workflow.store.inbox(workflow.tenant("weekend"))
+                if row["outcome"] == "reattempt"
+            ]
+            assert len(booked) == 4, moment
+            assert all(
+                date.fromisoformat(row["ops"][0]["payload"]["date"]).weekday() != 6
+                for row in booked
+            )
+        finally:
+            tms.close()

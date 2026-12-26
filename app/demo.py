@@ -61,9 +61,12 @@ def seed(workflow, sim, key):
         ndr["attempted_at"] = datetime.fromtimestamp(t - (4 + 7 * (i % 6)) * 60, IST).isoformat()
         replay = Workflow(workflow.store, workflow.tms, lambda: t, policies=workflow.policies)
         c = replay.start(key, ndr)
+        delay = min(120 + 30 * i, 480)
+        # Interpret relative days at the simulated request time, including midnight IST.
+        request_at = t + delay * (2 if i == 0 else 1)
+        tomorrow = datetime.fromtimestamp(request_at, IST) + timedelta(days=1)
+        day = "day after tomorrow" if tomorrow.weekday() == 6 else "tomorrow"
         if i == 0:
-            tomorrow = datetime.fromtimestamp(t, IST) + timedelta(days=1)
-            day = "day after tomorrow" if tomorrow.weekday() == 6 else "tomorrow"
             turns = ["I missed the courier. Can you come another day?", day + " evening please"]
         elif i in (2, 6):
             turns = ["Please connect me to a human"]
@@ -71,14 +74,14 @@ def seed(workflow, sim, key):
             turns = ["UPI link bhej do"]
         elif i >= 5:
             turns = [
-                ["Tomorrow evening", "Yes"],
+                [day.capitalize() + " evening", "Yes"],
                 ["I'd like to pay online", "Yes"],
                 ["Flat 42, Palm Road, near City Hall, pincode 560001", "Yes"],
-                ["Tomorrow morning", "Yes"],
+                [day.capitalize() + " morning", "Yes"],
                 ["Please return the order", "Yes"],
             ][i % 5]
         else:
             turns = []
         for text in turns:
-            t += min(120 + 30 * i, 480)
+            t += delay
             replay.receive(c["id"], text)
