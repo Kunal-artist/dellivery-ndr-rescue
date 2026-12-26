@@ -1,6 +1,14 @@
 # Dellivery NDR Rescue submission plan
 
-The [discovery note](discovery.md) defines the business targets. Use this plan for the remaining work on the existing pilot. Keep commits local until the submission repository is supplied. Each checkbox needs a reproducible check before it is complete. The [desk regression guide](desk-checks.md) describes the simulator checks and limitations.
+The [discovery note](discovery.md) defines the business targets. The [public repository](https://github.com/Kunal-artist/dellivery-ndr-rescue) contains the review materials and tests. Use the final verified HTTPS root for the submission. Keep keys and private links out of the form. The [desk regression guide](desk-checks.md) describes the simulator checks and limitations.
+
+## Reviewer walkthrough
+
+1. Open the root in a private window. Choose **New case → Cash unavailable**. Send `UPI link bhej do`, then `ஆம், லிங்க் அனுப்புங்கள்`. Show the proposal before confirmation and a single simulator receipt afterwards.
+2. Create an **Order refused** case. Send `वापस भेज दीजिए`, then `हाँ, वापस भेज दें।` twice. Check one receipt. Ask a question to open an operator follow-up. Take over and send a delivery clarification.
+3. Open a new customer chat. Use [Telegram](bonus.md#telegram-demo) if configured, or demonstrate the in-app voice reminder. Show STOP and the disabled composer after refresh.
+4. Contrast the isolated demo with the [live sandbox verifier](tms-contract.md#reproduce-the-live-check). Explain the durable operation key, forced response loss and independent timeline read-back. Never display tenant credentials.
+5. Open Activity and Analytics. Explain the difference between a verified change and a delivered parcel. Show [pilot replay and cost assumptions](evaluation.md). Use the [discovery scorecard](discovery.md) for the week-one rollout discussion.
 
 ## Day 1 · Keep operators on the right shipment (M4, M5)
 

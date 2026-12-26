@@ -94,7 +94,11 @@ def create_app(live=None):
         not re.fullmatch(r"[!-~]{16,}", token) or token.encode() == secret or token == key
     ):
         raise RuntimeError("Set OPS_TOKEN to a separate random value for live or hosted use.")
-    revision = os.getenv("RENDER_GIT_COMMIT") or os.getenv("RAILWAY_GIT_COMMIT_SHA", "")
+    revision = (
+        os.getenv("RENDER_GIT_COMMIT")
+        or os.getenv("RAILWAY_GIT_COMMIT_SHA")
+        or os.getenv("RESCUE_REVISION", "")
+    )
     policies = policy.configured()
     owns_live = live is None
     live = live or Tms(

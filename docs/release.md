@@ -43,6 +43,27 @@ Use the root Dockerfile with one process and one replica. Mount a persistent vol
 
 The job checks the current branch head, requests the exact tested commit once, waits for [RENDER_GIT_COMMIT](https://render.com/docs/environment-variables) on the service and verifies workers, UI assets, access controls and both evaluator routes. A lost deploy response requires an operator to inspect provider status before retrying. A failed post-deploy check flags the run. It does not roll back the service automatically.
 
+## Alternate personal demo host
+
+[alwaysdata Free](https://www.alwaysdata.com/en/pricing/) offers 1 GB of disk and 256 MB of RAM for personal projects. Use the interactive website option, respect the [free account limits](https://help.alwaysdata.com/en/docs/admin-billing/profile/suspension/) and avoid background daemons or artificial traffic. A cold website can delay reminders. The public simulator and evaluation routes must pass the same tests on the new host before changing the submitted URL.
+
+1. From a verified checkout with Git, Python 3.11 and Node installed, run `python -m scripts.pack_host`. The ZIP contains the committed server, pinned dependencies, a freshly built web client, the launcher and the Git revision. The package excludes local data and secrets.
+2. Use [SSH or SFTP](https://help.alwaysdata.com/en/docs/web-hosting/remote-access/ssh/) to place the archive at `~/ndr/release.zip`, outside the public web root. For a first installation, run the following as the hosting user.
+
+```sh
+umask 077
+cd ~/ndr
+mkdir current
+unzip -q release.zip -d current
+PYTHON_VERSION=3.11 python -m venv venv
+venv/bin/python -m pip install --no-cache-dir --only-binary=:all: -r current/requirements.txt
+venv/bin/python -m pip check
+```
+
+3. In **Web → Sites** select [User program](https://help.alwaysdata.com/en/docs/web-hosting/sites/http-servers/user-program/), enable HTTPS and use `/home/ACCOUNT/ndr/current` as working directory. Replace ACCOUNT, HOST and PORT with the actual values from the host. Use `/home/ACCOUNT/ndr/venv/bin/python start.py --host HOST --port PORT`. Keep one worker.
+4. The launcher creates private `~/ndr/state/service.env` and databases on first start. Preserve that directory and its encryption key on releases. For updates, stage the ZIP separately and stop the old process before swapping code directories. The demo uses no real customer feed or carrier calls. Add optional integration settings only on the selected host.
+5. Set the new `RESCUE_URL`, run the checks below and follow the [sandbox verification](tms-contract.md#reproduce-the-live-check). Verify a cold start, worker status, SQLite persistence, HTTPS and outgoing API access before moving Telegram. Restarting invalidates guest links. A new host has a separate database, so switch before judging begins. Never split an evaluation conversation between hosts.
+
 ## Competition availability through January 31, 2027
 
 Keep the submitted root URL, repository and persistent volume in place. Review [Railway usage](https://railway.com/workspace/usage) before the trial ends. Trial credits expire on the time limit even with money remaining. [Railway’s Free plan guide](https://docs.railway.com/pricing/free-plan) describes selecting Free and redeploying when the trial ends. Check plan eligibility and service status in the workspace. Preserve the service, domain, volume and secret values. A plan change or redeploy clears disposable guest sessions.

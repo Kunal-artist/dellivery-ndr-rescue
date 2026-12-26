@@ -20,11 +20,15 @@ flowchart TD
     D -.->|Optional masked hint| Model[Gemini]
     L -.->|Optional masked hint| Model
     Chat["Customer · /chat"] -->|Scoped link| Access[Resolve one desk and case]
+    Bot["Private Telegram chat"] <-->|Opt-in webhook and replies| Bridge["Telegram adapter"]
+    Bridge <-->|One linked demo case| G
     Access --> G
     Access --> D
 ```
 
 The configured desk uses a simulator when no TMS key is set. With a key it uses the live workflow and polls the tenant feed. The evaluator performs a direct lookup for the supplied AWB. It does not import a judge’s tenant into the public inbox.
+
+The optional [Telegram adapter](app/telegram.py) pairs a private chat with one fresh simulator case using a five-minute, single-use invitation. The operator and customer share one consent version. The adapter checks Telegram's webhook secret, ignores duplicate updates and relays operator and reminder messages. Bindings expire with the guest workspace and are held only in memory. The [setup guide](docs/bonus.md#telegram-demo) describes host secrets and opt-out.
 
 ## One failed delivery
 
@@ -63,7 +67,7 @@ The [store](app/store.py) checks the version before saving. Customer and operato
 | One worker, encrypted SQLite documents and a persistent volume | Simple deployment, transactional journal and restart recovery | Locks, quotas and demo routing assume one process. Horizontal scaling needs shared leases, a durable queue and shared session routing. |
 | Disposable demo state | Independent, repeatable reviews without customer data or external spend | Restarting the service clears guest work. Refresh starts a fresh session if the old session has expired. |
 | Local dialogue with optional classification | Predictable confirmations during provider outages | Unfamiliar language can require clarification or an operator. Evaluate new phrases on held-out conversations. |
-| Polling and a 15-second timer worker | No external queue or webhook registration | Sleeping instances delay intake, the one reminder and optional voice follow-up. See [operating rules](docs/runbook.md). |
+| Polling and a 15-second timer worker | No external queue or TMS webhook registration | Sleeping instances delay intake, the one reminder and optional voice follow-up. See [operating rules](docs/runbook.md). |
 | Provisional rescue metric | Counts verified recovery instructions promptly | A booking or prepaid link does not prove delivery. Join downstream completion and RTO events before claiming savings. |
 
 See [discovery](docs/discovery.md), [sandbox evidence](docs/tms-contract.md), [release checks](docs/release.md) and the [wrong-reschedule walkthrough](docs/pilot-design.md#walkthrough-for-a-wrong-reschedule).

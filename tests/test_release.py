@@ -183,3 +183,62 @@ def test_disposable_verification_keeps_tenant_credentials_private(capsys, subtes
         verify(None)
     out, err = capsys.readouterr()
     assert "disposable-canary" not in out + err
+
+
+def test_shared_host_keeps_private_state_out_of_releases(tmp_path, monkeypatch):
+    from zipfile import ZipFile
+    from scripts.shared_host import configure
+    from scripts.pack_host import pack
+
+    root = tmp_path / "current"
+    assets = root / "web" / "dist" / "assets"
+    assets.mkdir(parents=True)
+    (root / "scripts").mkdir()
+    (root / "app").mkdir()
+    for path in (
+        "app/main.py",
+        "requirements.txt",
+        "scripts/shared_host.py",
+        "web/dist/index.html",
+        "web/dist/assets/ui.js",
+        ".env",
+        "app/desk.key",
+        "web/.env",
+    ):
+        (root / path).write_text("fixture")
+    revision = "b" * 64
+    bundle = tmp_path / "build.zip"
+    pack(root, revision, bundle)
+    with ZipFile(bundle) as archive:
+        assert set(archive.namelist()) == {
+            "app/main.py",
+            "requirements.txt",
+            "start.py",
+            "REVISION",
+            "web/dist/index.html",
+            "web/dist/assets/ui.js",
+        }
+        archive.extract("REVISION", root)
+    for k in (
+        "RESCUE_HOME",
+        "RESCUE_HOSTED",
+        "RESCUE_REVISION",
+        "OPS_TOKEN",
+        "DATA_KEY",
+        "TMS_API_KEY",
+        "VOICE_TRIAL_CONSENT",
+        "PUBLIC_DEMO",
+        "ENABLE_VOICE",
+        "ENABLE_EVAL",
+    ):
+        monkeypatch.setenv(k, "")
+    configure(root)
+    prior = os.environ["DATA_KEY"]
+    configure(root)
+    assert os.environ["RESCUE_REVISION"] == revision and os.environ["DATA_KEY"] == prior
+    state = tmp_path / "state"
+    assert os.environ["RESCUE_HOME"] == str(state)
+    (state / "live.sqlite").touch()
+    (state / "service.env").unlink()
+    with pytest.raises(SystemExit, match="Restore"):
+        configure(root)
