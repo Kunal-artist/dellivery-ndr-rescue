@@ -3,20 +3,36 @@
 import re
 from datetime import date, datetime, timedelta
 
-DAYS = (
-    r"mon(?:day)?|somvar|सोमवार|திங்கள்",
-    r"tue(?:sday)?|mangalvar|मंगलवार|செவ்வாய்",
-    r"wed(?:nesday)?|budhvar|बुधवार|புதன்",
-    r"thu(?:rsday)?|guruwar|गुरुवार|வியாழன்",
-    r"fri(?:day)?|shukravar|शुक्रवार|வெள்ளி",
-    r"sat(?:urday)?|shanivar|शनिवार|சனிக்கிழமை",
-    r"sun(?:day)?|ravivar|रविवार|ஞாயிறு",
+TAMIL_WEEKDAYS = (
+    r"thinga+l|thinka+l",
+    r"sevva+y|chevva+i",
+    r"budha+n|putha+n",
+    r"viya+zha+n",
+    r"velli",
+    r"sani",
+    r"nya+yi+ru|gnayiru",
+)
+DAYS = tuple(
+    rf"{weekday}|(?:{roman})(?:k?kizhamai)?"
+    for weekday, roman in zip(
+        (
+            r"mon(?:day)?|somvar|सोमवार|திங்கள்|திங்கட்கிழமை",
+            r"tue(?:sday)?|mangalvar|मंगलवार|செவ்வாய்(?:க்கிழமை)?",
+            r"wed(?:nesday)?|budhvar|बुधवार|புதன்(?:கிழமை)?",
+            r"thu(?:rsday)?|guruwar|गुरुवार|வியாழன்|வியாழக்கிழமை",
+            r"fri(?:day)?|shukravar|शुक्रवार|வெள்ளி(?:க்கிழமை)?",
+            r"sat(?:urday)?|shanivar|शनिवार|சனி(?:க்கிழமை)?",
+            r"sun(?:day)?|ravivar|रविवार|ஞாயிறு|ஞாயிற்றுக்கிழமை",
+        ),
+        TAMIL_WEEKDAYS,
+        strict=True,
+    )
 )
 SLOTS = {
     "morning": r"morning|mornin|mrng|mrnng|moring|mornng|morng|subah|subha|subh|savera|सुबह|सवेरे|காலை(?:யில்|க்கு)?|kaalai|before lunch",
-    "afternoon": r"afternoon|aftrnoon|aftnoon|aftrnun|aftrnon|noon|dopahar|dopehar|dupehar|dophar|dopher|दोपहर|மதியம்|மதியத்தில்",
+    "afternoon": r"afternoon|aftrnoon|aftnoon|aftrnun|aftrnon|noon|dopahar|dopehar|dupehar|dophar|dopher|दोपहर|madhiya+m|mathiya+m|மதியம்|மதியத்தில்",
     "evening": (
-        r"evening|evning|evenin|evng|eve|sha+m|शाम|सायं|மாலை(?:யில்|க்கு)?|சாயங்காலம்|சாயந்திரம்|saayankalam|saayanga+lam|after (?:work|office)|"
+        r"evening|evning|evenin|evng|eve|sha+m|शाम|सायं|ma+lai|மாலை(?:யில்|க்கு)?|சாயங்காலம்|சாயந்திரம்|saayankalam|saayanga+lam|after (?:work|office)|"
         r"(?:office|kaam|work)(?: se (?:lautne|aane))? ke baad|(?:काम|दफ्तर|ऑफिस)(?: से (?:लौटने|आने))? के बाद|"
         r"வேலை முடிந்(?:து பிறகு|த பிறகு|ததும்)|(?:once|when) (?:my |the )?(?:work )?shift is over"
     ),
@@ -114,6 +130,31 @@ def availability(text: str) -> tuple[str, str | None]:
     if not re.search(token(DAY), remaining) and not re.search(r"\d", remaining):
         remaining += " " + day
     return remaining, None
+
+
+WINDOW = re.compile(
+    r"\b(?:only )?(?:from|between) (\d{1,2})(?:\s*([ap])\.?m\.?)?\s+"
+    r"(?:to|and|until) (\d{1,2})\s*([ap])\.?m\b"
+)
+
+
+def delivery_window(text: str) -> tuple[str, bool]:
+    """Offer a full period only when the complete interval fits within it."""
+    match = WINDOW.search(text)
+    if not match or re.search(r"\b(?:not|except|avoid|no|or|before|after|by|exactly)\b", text):
+        return text, False
+    remaining = text[: match.start()] + " " + text[match.end() :]
+    if CLOCK.search(remaining) or re.search(token(PERIOD), remaining):
+        return text, False
+    start, ampm, end, suffix = match.groups()
+    if not (1 <= int(start) <= 12 and 1 <= int(end) <= 12):
+        return text, False
+    first = int(start) % 12 + (12 if (ampm or suffix) == "p" else 0)
+    last = int(end) % 12 + (12 if suffix == "p" else 0)
+    if any(lo <= first < last <= hi for lo, hi in ((8, 12), (12, 17), (17, 21))):
+        # Keep a clock for the existing same-day cutoff and conflict checks.
+        return remaining + f" {first}:00", True
+    return text, False
 
 
 def home_from(text: str) -> str | None:

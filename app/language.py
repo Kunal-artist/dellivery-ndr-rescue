@@ -2,6 +2,8 @@
 
 import re
 
+from .slots import TAMIL_WEEKDAYS
+
 LANGUAGES = ("en", "hinglish", "hi", "ta")
 ALIASES = {
     "english": "en",
@@ -32,7 +34,7 @@ def detect(text: str, previous: str) -> str:
     if re.search("[\u0900-\u097f]", text):
         return "hi"
     if re.search(
-        r"\b(vanakkam|naalai|na?ala?iku|saayanga+lam|inniku|kaalai|saayankalam|veetla|venum|vendam|varunga)\b",
+        rf"\b({'|'.join(TAMIL_WEEKDAYS)}|ma+lai|ma[dt]hiya+m|vaanga|aama+m?|vanakkam|naalai|na?ala?iku|saayanga+lam|inniku|kaalai|saayankalam|veetla|venum|vendam|varunga)\b",
         text,
     ):
         return "ta"
@@ -154,6 +156,18 @@ COPY = {
         "Us din kaunsa doosra time theek rahega?",
         "उस दिन किस दूसरे समय पर आना ठीक रहेगा?",
         "அன்று வேறு எந்த நேரம் வசதியாக இருக்கும்?",
+    ),
+    "whole_period": (
+        "We can’t guarantee that exact time range. We can only request the full delivery slot.",
+        "Exact time ki guarantee nahi hai. Sirf poora delivery slot book ho sakta hai.",
+        "उस समय की गारंटी नहीं है। केवल पूरे स्लॉट के लिए अनुरोध कर सकते हैं।",
+        "குறிப்பிட்ட நேரத்திற்கு உத்தரவாதம் இல்லை. முழு நேரப் பகுதியை மட்டுமே தேர்வு செய்யலாம்.",
+    ),
+    "after_operator": (
+        "Before I make a change, please tell me what you agreed with the team. Do you want a return, another delivery, or something else?",
+        "Team se kya tay hua? Parcel wapas bhejna hai, dobara delivery chahiye ya kuch aur?",
+        "टीम से क्या बात तय हुई? पार्सल वापस भेजें, दोबारा डिलीवरी करें या कुछ और?",
+        "குழுவுடன் என்ன முடிவு செய்தீர்கள்? திருப்பி அனுப்ப வேண்டுமா, மீண்டும் வர வேண்டுமா அல்லது வேறு உதவி வேண்டுமா?",
     ),
     "window_only": (
         "I can’t guarantee arrival from {time} onward. The courier can only book the full window.",

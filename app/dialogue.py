@@ -17,7 +17,7 @@ YES = (
     r"yes i confirm|yes please do|yes that's correct|i confirm|please do|do it|"
     r"ha+n?(?: ji)?|hanji|haanji|ji|bilkul|theek hai|thik hai|sahi hai|kar do|kardo|"
     r"हाँ|हां|जी|ठीक है|सही है|कर दो|पुष्टि करता हूँ|पुष्टि करती हूँ|हाँ कर दीजिये|"
-    r"ஆம்|ஆமாம்|ஆமா|சரி|சரிதான்|உறுதி|உறுதி செய்கிறேன்|seri|sari|👍)"
+    r"ஆம்|ஆமாம்|ஆமா|சரி|சரிதான்|உறுதி|உறுதி செய்கிறேன்|aama+m?|seri|sari|👍)"
     r"(?: (?:correct|please|pls|plz|thanks|thank you|confirm|confirmed|go ahead|do it|kr do|"
     r"proceed|that'?s right|sahi hai|theek hai|thik hai|kar do|kar dena|kardo|ji|haan|pakka|bilkul|"
     r"हाँ|हां|सही है|ठीक है|जी|पक्का|(?:कन्फर्म |पुष्टि )?कर (?:दो|दें|दीजिए|दीजिये)|சரி|சரிதான்|உறுதி|செய்யுங்கள்|பண்ணுங்க|உறுதிப்படுத்துங்கள்|நன்றி|👍))*"
@@ -51,8 +51,8 @@ CONFIRM_ACTION = {
 }
 # Accept only a bounded restatement. A different day or period is an edit.
 BOOKING_ECHO = re.compile(
-    rf"{YES} (?P<when>(?:(?:{slots.DAY}) )?(?:{slots.PERIOD})|(?:{slots.DAY}))"
-    rf"(?: को| ko)?(?: (?:{CONFIRM_ACTION['reattempt']}))?"
+    rf"{YES} (?:(?:book|schedule|reschedule|deliver|redeliver)(?: it)?(?: for| on)? )?(?P<when>(?:(?:{slots.DAY}) )?(?:{slots.PERIOD})|(?:{slots.DAY}))"
+    rf"(?: को| ko| ही)?(?: (?:{CONFIRM_ACTION['reattempt']}))?"
 )
 
 
@@ -116,6 +116,7 @@ ESCALATE = (
     r"एजेंट|इंसान|किसी से बात|कॉल करो|முகவரிடம்|மனித|நபரிடம் பேச|அழைக்கவும்"
 )
 REQUIRES_REVIEW = (
+    r"\b(?:never (?:even )?(?:called|rang|came|visited|attempted delivery)|did(?:n'?t| not) (?:even )?(?:call|ring|visit|attempt delivery))\b|"
     r"\b(?:deducted|debited|charged|took) (?:the |my )?(?:amount|money|payment|account|card|cash)\b|"
     r"(?:पैसे|राशि|खाते|कार्ड).{0,28}(?:कट (?:गई|गया|गयी|गए|गये)|डेबिट)|"
     r"(?:टीम|सपोर्ट).{0,22}से बात|"
@@ -178,7 +179,7 @@ AMOUNT = (
 # delivery time in the same message can still start a fresh proposal.
 RETRACT = (
     r"\b(?:never|don'?t|do not|not|no longer|won'?t|can'?t|cannot) "
-    r"(?:(?:ever|please|really|want|wish|need|asked|ask|agree|try|switch|change|use|to|a|the|my) ){0,6}"
+    r"(?:(?:ever|please|really|want|wish|need|asked|ask|agree|try|switch|change|use|me|to|a|the|my) ){0,6}"
     r"(?:cancel|return|prepay|prepaid|upi|online payment|(?:digital |mobile )?wallet|payment link)\b|"
     r"(?:वापस|रद्द|कैंसिल|भुगतान) (?:बिल्कुल |बिलकुल |तो )*न (?:कर|भेज)|"
     r"(?:இணைப்பு|யுபிஐ|பணம் செலுத்த) வேண்டாம்|"
@@ -236,6 +237,8 @@ def contact_intent(text: str) -> str | None:
         " " if unicodedata.category(c)[0] in {"S", "P"} and c != "'" else c for c in clean(text)
     )
     norm = plain(stripped)
+    if re.search(r"[.!?;।]\s*stop[.!?।]*$", clean(text), re.I):
+        return "opt_out"
     if re.search(UNCLEAR_CONTACT, norm):
         return "handoff"
     if re.search(STOP, norm):
@@ -363,6 +366,8 @@ def turn(
 
     def summary(action: str, fields: dict) -> str:
         prompt = confirmation(lang, action, fields)
+        if action == "reattempt" and current.get("whole_period"):
+            return say(lang, "whole_period") + " " + prompt
         if action == "reattempt" and current.get("available_from"):
             return say(lang, "window_only", time=current["available_from"]) + " " + prompt
         return prompt
@@ -394,6 +399,8 @@ def turn(
             answer += " " + summary(proposal["action"], proposal["payload"])
         return {**state, **current}, answer, None, None
 
+    if state.get("whole_period"):
+        current["whole_period"] = True
     if state.get("available_from"):
         current["available_from"] = state["available_from"]
     if contact := contact_intent(raw):
@@ -409,9 +416,9 @@ def turn(
     if sensitive(raw):
         return finish("handoff")
     for pattern, action in (
-        (ABUSE, "close_politely"),
         (ESCALATE, "handoff"),
         (REQUIRES_REVIEW, "handoff"),
+        (ABUSE, "close_politely"),
         (CONCESSION, "no_promise"),
     ):
         if re.search(pattern, norm):
@@ -442,6 +449,8 @@ def turn(
     affirmative = confirms(norm, proposal["action"] if proposal else None)
     if proposal and proposal["action"] == "reattempt" and not affirmative:
         affirmative = repeats_booking(norm, proposal["payload"], now)
+    if state.get("after_operator") and (affirmative or re.fullmatch(NO, norm)):
+        return {**state, **current}, say(lang, "after_operator"), None, None
     if affirmative and "?" in raw:
         if proposal:
             return propose(proposal["action"], proposal["payload"])
@@ -491,15 +500,24 @@ def turn(
         re.search(slots.token(slots.DAY), timing) or slots.CLOCK.search(timing)
     ):
         return question("day", {}, "reattempt")
+    timing, window = slots.delivery_window(timing)
     earliest = slots.home_from(timing)
     if earliest:
         timing = re.sub(r"\bonly\b", " ", timing)
     schedule = slots.parse(timing, now, draft.get("date") if not explicit_address else None)
     if schedule.get("slot"):
         current.pop("available_from", None)
+        current.pop("whole_period", None)
+        if window:
+            current["whole_period"] = True
         if earliest:
             current["available_from"] = earliest
     if retracted and not schedule:
+        if re.fullmatch(
+            r"(?:it |this |the parcel )?(?:i (?:still )?want (?:re)?delivery|please (?:re)?deliver(?: it)?)(?: instead)?",
+            plain(positive),
+        ):
+            return question("day", {}, "reattempt")
         return current, say(lang, "edit"), None, None
     if schedule and (re.search(HOLD, timing) or re.search(PAST_ABSENCE, timing)):
         return question("day", {}, "reattempt")

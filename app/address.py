@@ -63,6 +63,23 @@ STREET_CHANGE = re.compile(
 )
 
 
+def positive_landmark(value: str) -> str:
+    """Remove a separate city field and an explicitly superseded landmark."""
+    value = value.strip(" .,:;")
+    parts = re.split(r"\s*[,;]\s*", value)
+    if len(parts) > 1 and parts[-1].casefold() in CITY:
+        parts.pop()
+    value = ", ".join(parts)
+    contrast = re.fullmatch(r"([^,]+?),?\s+(?:not|instead of|rather than) ([^,]+)", value, re.I)
+    if contrast:
+        if contrast[1].casefold() == contrast[2].casefold():
+            return ""
+        value = contrast[1]
+    if re.search(r"\b(?:no longer|not|isn't|isnt|wrong|nahi|nhi)\b|नहीं|இல்லை", value, re.I):
+        return ""
+    return value.strip(" .,:;")
+
+
 def extract(text: str, fields: dict, wanted: str | None, serviceable) -> tuple[dict, str | None]:
     out = fields.copy()
     # An objection referring to a unit is never a replacement address.
@@ -121,7 +138,7 @@ def extract(text: str, fields: dict, wanted: str | None, serviceable) -> tuple[d
     prefix = re.search(rf"(?:^|[ ,;]){MARK}[: ,\-]+(?:is |hai )?(.+)$", body, re.I)
     landmark = postfix or prefix
     if landmark:
-        out["landmark"] = landmark[1].strip(" .,:")
+        out["landmark"] = positive_landmark(landmark[1])
         body = body[: landmark.start()].strip(" ,")
         if body.lower() in {"actually", "sorry", "new", "the", "my"}:
             body = ""
@@ -175,7 +192,7 @@ def extract(text: str, fields: dict, wanted: str | None, serviceable) -> tuple[d
         and not matches
         and not re.search(r"\b(?:flat|house|plot|apt)\b", body, re.I)
     ):
-        out["landmark"] = body
+        out["landmark"] = positive_landmark(body)
     elif re.search(r"\d", body):
         out["line1"] = body
     if invalid:

@@ -475,6 +475,9 @@ class Workflow:
                 "human" if take else ("resolved" if c["resolved"] is not None else "active")
             )
             c["state"] = {"lang": c["state"]["lang"]}
+            # A short answer to an operator is not consent to a bot proposal.
+            if not take and c["status"] == "active" and c["messages"][-1]["actor"] == "ops":
+                c["state"]["after_operator"] = True
             c["cancel_silence"] = True
             event(
                 c,

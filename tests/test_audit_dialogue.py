@@ -158,3 +158,77 @@ def test_confirmation_never_overrides_an_edit_or_another_action(subtests):
             assert action not in {"rto", "prepaid", "reattempt", "address_update"}
             if "सुबह भेज दीजिए" in message or "காலை" in message:
                 assert state["proposal"]["payload"]["slot"] == "morning"
+
+
+def test_matching_booking_echo_and_revisions(subtests):
+    for request, reply, slot, lang in [
+        ("Monday afternoon", "Yes, please book Monday afternoon.", "afternoon", "en"),
+        ("मैंने मना नहीं किया था। सोमवार सुबह फिर भेजें।", "हाँ, सोमवार सुबह ही।", "morning", "hi"),
+        ("திங்கட்கிழமை மாலை கொண்டு வாருங்கள்.", "ஆம், திங்கள் மாலை", "evening", "ta"),
+        ("Thingal maalai kondu vaanga.", "seri", "evening", "ta"),
+        ("Thingal kaalai parcel kondu vaanga", "aama", "morning", "ta"),
+    ]:
+        with subtests.test(request=request):
+            state, _, action, payload = run(request, reply)
+            assert action == "reattempt" and payload == {"date": "2026-12-21", "slot": slot}
+            assert state["lang"] == lang
+    for change in [
+        "Yes, please book Tuesday afternoon.",
+        "Yes, Monday morning?",
+        "हाँ, मंगलवार शाम ही।",
+        "Yes, please book Monday afternoon if free",
+        "Yes but not Monday",
+    ]:
+        with subtests.test(change=change):
+            assert not run("Monday afternoon", change)[2]
+    state = run("Monday afternoon", "Yes, please book Tuesday afternoon.")[0]
+    assert state["proposal"]["payload"]["date"] == "2026-12-22"
+
+
+def test_distinguish_complaints_retractions_and_window_constraints(subtests):
+    for text in [
+        "You idiots, I want a human now!",
+        "Your courier is useless and this service is bullshit. You never even called me!",
+    ]:
+        with subtests.test(text=text):
+            assert run(text)[2] == "handoff"
+    assert run("You idiots!")[2] == "close_politely"
+    assert run("You idiots, I want a human now! STOP")[2] == "opt_out"
+    assert run("return it", "Do not return it, I want delivery instead.")[0]["wanted"] == "day"
+    state, _, action, _ = run(
+        "UPI please",
+        "Don't switch me to prepaid. I will have cash on Monday morning; please bring it then.",
+    )
+    assert not action and state["proposal"]["action"] == "reattempt"
+    assert state["draft"]["slot"] == "morning"
+    request = "I'll be home Monday only from 2 to 4 pm. Can you come then?"
+    state, reply, action, _ = run(request)
+    assert not action and "guarantee" in reply and "afternoon" in reply
+    assert state["draft"] == {"date": "2026-12-21", "slot": "afternoon"}
+    assert run(request, "yes")[2] == "reattempt"
+    for ambiguous in [
+        "Monday from 11 am to 2 pm",
+        "Monday from 4 to 2 pm",
+        "Monday from 1 to 2 pm or 6 pm",
+        "Monday not from 2 to 4 pm",
+    ]:
+        with subtests.test(text=ambiguous):
+            assert "proposal" not in run("Tuesday morning", ambiguous)[0]
+
+
+def test_landmark_correction_and_city_are_separate():
+    request = "Flat 4, 19 Paper Lane, near the blue clock, PIN 000000"
+    edit = "No, the landmark is green tower, not blue clock."
+    state, reply, action, _ = run(request, "560001", edit)
+    assert not action and "blue clock" not in reply
+    assert state["draft"]["landmark"] == "green tower"
+    assert run(request, "560001", edit, "yes")[3] == {
+        "line1": "Flat 4, 19 Paper Lane",
+        "landmark": "green tower",
+        "pincode": "560001",
+    }
+    state, _, _, _ = turn(
+        {}, {}, "42 Cloud Road, near the yellow clock, Mumbai, PIN 400013", MONDAY, lambda _: True
+    )
+    assert state["draft"]["landmark"] == "the yellow clock"
+    assert "proposal" not in run(request, "560001", "The landmark is not blue clock")[0]

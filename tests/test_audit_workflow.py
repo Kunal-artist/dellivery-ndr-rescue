@@ -175,3 +175,19 @@ def test_related_history_omits_customer_chat_and_credentials(run):
     assert related[0]["timeline"][-1]["label"].startswith("Superseded")
     assert "private canary" not in str(related)
     assert "related" not in views.chat(new)
+
+
+def test_handback_cannot_authorize_operator_suggestion_or_stale_booking(run):
+    w, remote = run
+    cid = w.start("key", dict(NDR, reason_code="CUSTOMER_REFUSED"))["id"]
+    w.receive(cid, "tomorrow morning")
+    w.receive(cid, "I want a human")
+    w.ownership(cid, True)
+    w.human(cid, "I can help. Would you like this parcel returned?", custom=True)
+    w.ownership(cid, False)
+    replies = w.receive(cid, "Yes, please.")
+    assert "return" in replies[0].lower() and "which day" not in replies[0].lower()
+    assert not remote.effects
+    w.receive(cid, "Return it to sender.")
+    w.receive(cid, "Yes")
+    assert len(remote.effects) == 1 and w.store.read(cid)["outcome"] == "rto"
